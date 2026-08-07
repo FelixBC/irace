@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import i18n from '../../i18n';
 import { createLogger } from '../../lib/logger';
 
 const log = createLogger('errorBoundary');
@@ -55,24 +56,24 @@ class ErrorBoundary extends Component<Props, State> {
             </div>
             
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
-              Something went wrong
+              {i18n.t('errorBoundary.title')}
             </h1>
-            
+
             <p className="text-gray-600 dark:text-gray-300 mb-6">
-              We encountered an unexpected error. Please try again or return to the home page.
+              {i18n.t('errorBoundary.description')}
             </p>
 
             {import.meta.env.DEV && this.state.error && (
               <details className="mb-6 text-left">
                 <summary className="cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mb-2">
-                  Error details (development only)
+                  {i18n.t('errorBoundary.details')}
                 </summary>
                 <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded text-xs font-mono text-gray-700 dark:text-gray-300 overflow-auto">
                   <p className="font-semibold mb-2">{this.state.error.name}:</p>
                   <p className="mb-2">{this.state.error.message}</p>
                   {this.state.errorInfo && (
                     <div>
-                      <p className="font-semibold mb-2">Stack trace:</p>
+                      <p className="font-semibold mb-2">{i18n.t('errorBoundary.stack')}</p>
                       <pre className="whitespace-pre-wrap">{this.state.errorInfo.componentStack}</pre>
                     </div>
                   )}
@@ -86,15 +87,15 @@ class ErrorBoundary extends Component<Props, State> {
                 className="w-full bg-brand hover:bg-brand-hover text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2"
               >
                 <RefreshCw className="w-4 h-4" />
-                <span>Try Again</span>
+                <span>{i18n.t('errorBoundary.tryAgain')}</span>
               </button>
-              
+
               <button
                 onClick={this.handleGoHome}
                 className="w-full bg-gray-200 hover:bg-gray-300 text-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-100 font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2"
               >
                 <Home className="w-4 h-4" />
-                <span>Go Home</span>
+                <span>{i18n.t('errorBoundary.goHome')}</span>
               </button>
             </div>
           </div>

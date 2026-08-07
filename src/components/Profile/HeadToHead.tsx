@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import type { HeadToHeadRecord } from '../../types';
 
 interface HeadToHeadProps {
@@ -6,12 +7,13 @@ interface HeadToHeadProps {
 }
 
 const HeadToHead: React.FC<HeadToHeadProps> = ({ records = [] }) => {
+  const { t } = useTranslation();
   if (records.length === 0) return null;
 
   return (
-    <section aria-label="Head-to-head records">
+    <section aria-label={t('profile.headToHead.title')}>
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
-        <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Head-to-Head</h2>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">{t('profile.headToHead.title')}</h2>
         <div className="space-y-3">
           {records.map(r => (
             <div key={r.userId} className="flex items-center justify-between">
@@ -33,7 +35,7 @@ const HeadToHead: React.FC<HeadToHeadProps> = ({ records = [] }) => {
           ))}
         </div>
         <p className="text-xs text-gray-400 dark:text-gray-500 mt-3">
-          iRace-derived ranking only — no opponent activity details shown.
+          {t('profile.headToHead.note')}
         </p>
       </div>
     </section>

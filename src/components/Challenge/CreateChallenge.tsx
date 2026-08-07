@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Copy, QrCode, Share2, ArrowRight, AlertCircle, CheckCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation, Trans } from 'react-i18next';
 import { Sport, Challenge } from '../../types';
 import { ChallengeService, CreateChallengeData } from '../../services/challengeService';
 import QRCode from 'react-qr-code';
@@ -14,6 +15,7 @@ import { createLogger } from '../../lib/logger';
 const log = createLogger('createChallenge');
 
 const CreateChallenge: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -33,24 +35,25 @@ const CreateChallenge: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
 
   const sportOptions = [
-    { id: Sport.RUNNING, name: 'Running', icon: '🏃‍♂️', color: 'from-orange-400 to-red-500' },
-    { id: Sport.CYCLING, name: 'Cycling', icon: '🚴‍♂️', color: 'from-blue-400 to-blue-600' },
-    { id: Sport.SWIMMING, name: 'Swimming', icon: '🏊‍♂️', color: 'from-teal-400 to-cyan-600' },
-    { id: Sport.WALKING, name: 'Walking', icon: '🚶‍♂️', color: 'from-green-400 to-green-600' },
-    { id: Sport.HIKING, name: 'Hiking', icon: '🥾', color: 'from-amber-400 to-amber-600' },
-    { id: Sport.WEIGHT_TRAINING, name: 'Strength Training', icon: '💪', color: 'from-purple-400 to-purple-600' },
+    { id: Sport.RUNNING, name: t('sports.RUNNING'), icon: '🏃‍♂️', color: 'from-orange-400 to-red-500' },
+    { id: Sport.CYCLING, name: t('sports.CYCLING'), icon: '🚴‍♂️', color: 'from-blue-400 to-blue-600' },
+    { id: Sport.SWIMMING, name: t('sports.SWIMMING'), icon: '🏊‍♂️', color: 'from-teal-400 to-cyan-600' },
+    { id: Sport.WALKING, name: t('sports.WALKING'), icon: '🚶‍♂️', color: 'from-green-400 to-green-600' },
+    { id: Sport.HIKING, name: t('sports.HIKING'), icon: '🥾', color: 'from-amber-400 to-amber-600' },
+    { id: Sport.WEIGHT_TRAINING, name: t('sports.WEIGHT_TRAINING'), icon: '💪', color: 'from-purple-400 to-purple-600' },
   ];
 
   const durationOptions = [
-    { value: 3, label: '3 days', description: 'Quick sprint' },
-    { value: 7, label: '1 week', description: 'Standard challenge' },
-    { value: 14, label: '2 weeks', description: 'Extended challenge' },
-    { value: 30, label: '1 month', description: 'Endurance challenge' },
+    { value: 3, label: t('createChallenge.duration3'), description: t('createChallenge.duration3Desc') },
+    { value: 7, label: t('createChallenge.duration7'), description: t('createChallenge.duration7Desc') },
+    { value: 14, label: t('createChallenge.duration14'), description: t('createChallenge.duration14Desc') },
+    { value: 30, label: t('createChallenge.duration30'), description: t('createChallenge.duration30Desc') },
   ];
+
+  const stepName = step === 1 ? t('createChallenge.step1') : step === 2 ? t('createChallenge.step2') : t('createChallenge.step3');
 
   const handleSportToggle = (sport: Sport) => {
     if (formData.sports.includes(sport)) {
-      // Remove sport and its goal
       setFormData(prev => ({
         ...prev,
         sports: prev.sports.filter(s => s !== sport),
@@ -59,7 +62,6 @@ const CreateChallenge: React.FC = () => {
         ) as Record<Sport, number>,
       }));
     } else {
-      // Add sport and open goal modal
       setSelectedSport(sport);
       setShowGoalModal(true);
     }
@@ -83,23 +85,18 @@ const CreateChallenge: React.FC = () => {
 
   const handleCreateChallenge = async () => {
     if (!user) {
-      showToast('error', 'Authentication Required', 'Please log in to create a challenge');
+      showToast('error', t('createChallenge.authRequired'), t('createChallenge.authRequiredMessage'));
       return;
     }
 
-    // Validate that all selected sports have goals
     const missingGoals = formData.sports.filter(sport => !formData.goals[sport]);
     if (missingGoals.length > 0) {
-      showToast('error', 'Missing Goals', 'Please set goals for all selected sports');
+      showToast('error', t('createChallenge.missingGoals'), t('createChallenge.missingGoalsMessage'));
       return;
     }
 
     if (!formData.creatorParticipantSharingAck) {
-      showToast(
-        'error',
-        'Acknowledgement required',
-        'Please confirm how participant progress is shown in this challenge.'
-      );
+      showToast('error', t('createChallenge.ackRequiredTitle'), t('createChallenge.ackRequiredMessage'));
       return;
     }
 
@@ -117,11 +114,11 @@ const CreateChallenge: React.FC = () => {
     try {
       const newChallenge = await ChallengeService.createChallenge(challengeData);
       setCreatedChallenge(newChallenge);
-      showToast('success', 'Challenge Created!', 'Your fitness challenge is ready to share');
+      showToast('success', t('createChallenge.challengeCreatedToast'), t('createChallenge.challengeCreatedToastMessage'));
       setStep(3);
     } catch (error) {
       log.error('create failed', error);
-      showToast('error', 'Creation Failed', error instanceof Error ? error.message : 'Failed to create challenge. Please try again.');
+      showToast('error', t('createChallenge.creationFailed'), error instanceof Error ? error.message : t('createChallenge.creationFailedMessage'));
     } finally {
       setIsCreating(false);
     }
@@ -132,10 +129,10 @@ const CreateChallenge: React.FC = () => {
       const shareUrl = `${getMainAppUrl()}/join/${createdChallenge.inviteCode}`;
       try {
         await navigator.clipboard.writeText(shareUrl);
-        showToast('success', 'Link Copied!', 'Share link copied to clipboard');
+        showToast('success', t('createChallenge.linkCopied'), t('createChallenge.linkCopiedMessage'));
       } catch (e) {
         log.error('clipboard write failed', e);
-        showToast('error', 'Copy failed', 'Could not copy the link. Please copy it manually.');
+        showToast('error', t('createChallenge.copyFailed'), t('createChallenge.copyFailedMessage'));
       }
     }
   };
@@ -149,7 +146,6 @@ const CreateChallenge: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 py-12 transition-colors">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Progress Indicator */}
         <div className="mb-8">
           <div className="flex items-center justify-center space-x-4">
             {[1, 2, 3].map((stepNumber) => (
@@ -175,10 +171,7 @@ const CreateChallenge: React.FC = () => {
           </div>
           <div className="text-center mt-4">
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              Step {step} of 3: {
-                step === 1 ? 'Challenge Details' :
-                step === 2 ? 'Settings' : 'Share & Launch'
-              }
+              {t('createChallenge.stepLabel', { current: step, total: 3, name: stepName })}
             </p>
           </div>
         </div>
@@ -192,30 +185,28 @@ const CreateChallenge: React.FC = () => {
         >
           {step === 1 && (
             <div>
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Create Your Challenge</h2>
-              
-              {/* Challenge Name */}
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">{t('createChallenge.title')}</h2>
+
               <div className="mb-6">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-                  Challenge Name
+                  {t('createChallenge.nameLabel')}
                 </label>
                 <input
                   type="text"
                   value={formData.name}
                   onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  placeholder="e.g., Winter Fitness Challenge 2025"
+                  placeholder={t('createChallenge.namePlaceholder')}
                   className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-2 focus:ring-brand focus:border-transparent transition-colors"
                   maxLength={50}
                 />
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {formData.name.length}/50 characters
+                  {t('createChallenge.nameCounter', { count: formData.name.length })}
                 </p>
               </div>
 
-              {/* Sport Selection */}
               <div className="mb-8">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-4">
-                  Select Sports
+                  {t('createChallenge.selectSports')}
                 </label>
                 <div className="grid grid-cols-2 gap-4">
                   {sportOptions.map((sport) => (
@@ -236,7 +227,10 @@ const CreateChallenge: React.FC = () => {
                           <p className="font-medium text-gray-900 dark:text-gray-100">{sport.name}</p>
                           {formData.goals[sport.id] && (
                             <p className="text-sm text-brand dark:text-brand-light">
-                              Goal: {formData.goals[sport.id]} {sport.id === Sport.WEIGHT_TRAINING ? 'sessions' : 'km'}
+                              {t('createChallenge.goalLine', {
+                                goal: formData.goals[sport.id],
+                                unit: sport.id === Sport.WEIGHT_TRAINING ? t('common.sessions') : t('common.km'),
+                              })}
                             </p>
                           )}
                         </div>
@@ -246,7 +240,7 @@ const CreateChallenge: React.FC = () => {
                 </div>
                 {formData.sports.length === 0 && (
                   <p className="text-sm text-gray-500 dark:text-gray-400 mt-3 text-center">
-                    Select at least one sport for your challenge
+                    {t('createChallenge.selectAtLeastOne')}
                   </p>
                 )}
               </div>
@@ -259,7 +253,7 @@ const CreateChallenge: React.FC = () => {
                 disabled={!formData.name.trim() || formData.sports.length === 0}
                 className="w-full bg-brand hover:bg-brand-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2 focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2"
               >
-                <span>Continue</span>
+                <span>{t('common.continue')}</span>
                 <ArrowRight className="w-4 h-4" />
               </motion.button>
             </div>
@@ -267,12 +261,11 @@ const CreateChallenge: React.FC = () => {
 
           {step === 2 && (
             <div>
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Challenge Settings</h2>
-              
-              {/* Duration Selection */}
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">{t('createChallenge.settingsTitle')}</h2>
+
               <div className="mb-6">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-4">
-                  Challenge Duration
+                  {t('createChallenge.durationLabel')}
                 </label>
                 <div className="grid grid-cols-2 gap-4">
                   {durationOptions.map((option) => (
@@ -294,10 +287,9 @@ const CreateChallenge: React.FC = () => {
                 </div>
               </div>
 
-              {/* Privacy Settings */}
               <div className="mb-8">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-4">
-                  Privacy Settings
+                  {t('createChallenge.privacyLabel')}
                 </label>
                 <div className="space-y-3">
                   <label className="flex items-center">
@@ -309,8 +301,8 @@ const CreateChallenge: React.FC = () => {
                       className="w-4 h-4 text-brand focus:ring-brand"
                     />
                     <div className="ml-3">
-                      <p className="font-medium text-gray-900 dark:text-gray-100">Public Challenge</p>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Anyone can join with the link</p>
+                      <p className="font-medium text-gray-900 dark:text-gray-100">{t('createChallenge.publicChallenge')}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">{t('createChallenge.publicDescription')}</p>
                     </div>
                   </label>
                   <label className="flex items-center">
@@ -322,30 +314,29 @@ const CreateChallenge: React.FC = () => {
                       className="w-4 h-4 text-brand focus:ring-brand"
                     />
                     <div className="ml-3">
-                      <p className="font-medium text-gray-900 dark:text-gray-100">Private Challenge</p>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Invite-only challenge</p>
+                      <p className="font-medium text-gray-900 dark:text-gray-100">{t('createChallenge.privateChallenge')}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">{t('createChallenge.privateDescription')}</p>
                     </div>
                   </label>
                 </div>
               </div>
 
-              {/* Goals Validation Message */}
               {(() => {
                 const missingGoals = formData.sports.filter(sport => !formData.goals[sport]);
                 if (missingGoals.length > 0) {
+                  const sportsList = missingGoals
+                    .map(sport => sportOptions.find(s => s.id === sport)?.name || sport)
+                    .join(', ');
                   return (
                     <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-lg dark:bg-amber-950/40 dark:border-amber-800/60">
                       <div className="flex items-center">
                         <AlertCircle className="w-5 h-5 text-amber-600 mr-2 dark:text-amber-400" />
                         <div>
                           <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                            Goals Required
+                            {t('createChallenge.goalsRequired')}
                           </p>
                           <p className="text-sm text-amber-700 dark:text-amber-300">
-                            Please set goals for: {missingGoals.map(sport => {
-                              const sportOption = sportOptions.find(s => s.id === sport);
-                              return sportOption?.name || sport;
-                            }).join(', ')}
+                            {t('createChallenge.goalsRequiredHint', { sports: sportsList })}
                           </p>
                         </div>
                       </div>
@@ -366,13 +357,13 @@ const CreateChallenge: React.FC = () => {
                     }
                   />
                   <span className="text-sm text-gray-700 dark:text-gray-200 leading-relaxed">
-                    I understand that people who join this challenge (via my invite link) will see each
-                    other&apos;s <strong>challenge progress</strong> here — aggregated stats for this challenge
-                    only, not their full Strava profiles. See the{' '}
-                    <a href="/privacy" className="text-brand dark:text-brand-light underline">
-                      Privacy Policy
-                    </a>
-                    .
+                    <Trans
+                      i18nKey="createChallenge.sharingAck"
+                      components={{
+                        strong: <strong />,
+                        link: <a href="/privacy" className="text-brand dark:text-brand-light underline" />,
+                      }}
+                    />
                   </span>
                 </label>
               </div>
@@ -385,7 +376,7 @@ const CreateChallenge: React.FC = () => {
                   onClick={() => setStep(1)}
                   className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-3 px-4 rounded-lg transition-colors dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-100"
                 >
-                  Back
+                  {t('common.back')}
                 </motion.button>
                 <motion.button
                   whileHover={{ scale: 1.02 }}
@@ -398,11 +389,11 @@ const CreateChallenge: React.FC = () => {
                   {isCreating ? (
                     <>
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                      <span>Creating...</span>
+                      <span>{t('createChallenge.creating')}</span>
                     </>
                   ) : (
                     <>
-                      <span>Create Challenge</span>
+                      <span>{t('createChallenge.createNow')}</span>
                       <Plus className="w-4 h-4" />
                     </>
                   )}
@@ -417,34 +408,34 @@ const CreateChallenge: React.FC = () => {
                 <div className="w-16 h-16 bg-green-100 dark:bg-green-950/50 rounded-full flex items-center justify-center mx-auto mb-4">
                   <CheckCircle className="w-8 h-8 text-green-600 dark:text-green-400" />
                 </div>
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Challenge Created!</h2>
-                <p className="text-gray-600 dark:text-gray-300">Your fitness challenge is ready to share</p>
+                <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">{t('createChallenge.createdTitle')}</h2>
+                <p className="text-gray-600 dark:text-gray-300">{t('createChallenge.createdSubtitle')}</p>
               </div>
 
-              {/* Challenge Info */}
               <div className="bg-gray-50 dark:bg-gray-800/60 dark:border dark:border-gray-600 rounded-lg p-6 mb-6 text-left">
                 <h3 className="font-semibold text-gray-900 dark:text-white mb-3">{createdChallenge.name}</h3>
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
-                    <p className="text-gray-600 dark:text-gray-400">Sports</p>
-                    <p className="font-medium text-gray-900 dark:text-gray-100">{createdChallenge.sports?.join(', ') || 'No sports selected'}</p>
+                    <p className="text-gray-600 dark:text-gray-400">{t('createChallenge.sportsLabel')}</p>
+                    <p className="font-medium text-gray-900 dark:text-gray-100">
+                      {createdChallenge.sports?.map((s) => t(`sports.${s}` as const)).join(', ') || t('createChallenge.noSportsSelected')}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-gray-600 dark:text-gray-400">Duration</p>
+                    <p className="text-gray-600 dark:text-gray-400">{t('createChallenge.durationDetail')}</p>
                     <p className="font-medium text-gray-900 dark:text-gray-100">{createdChallenge.duration}</p>
                   </div>
                   <div>
-                    <p className="text-gray-600 dark:text-gray-400">Privacy</p>
-                    <p className="font-medium text-gray-900 dark:text-gray-100">{createdChallenge.isPublic ? 'Public' : 'Private'}</p>
+                    <p className="text-gray-600 dark:text-gray-400">{t('createChallenge.privacyDetail')}</p>
+                    <p className="font-medium text-gray-900 dark:text-gray-100">{createdChallenge.isPublic ? t('createChallenge.publicValue') : t('createChallenge.privateValue')}</p>
                   </div>
                   <div>
-                    <p className="text-gray-600 dark:text-gray-400">Invite Code</p>
+                    <p className="text-gray-600 dark:text-gray-400">{t('createChallenge.inviteCode')}</p>
                     <p className="font-medium font-mono text-gray-900 dark:text-gray-100">{createdChallenge.inviteCode}</p>
                   </div>
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div className="space-y-4">
                 <motion.button
                   whileHover={{ scale: 1.02 }}
@@ -453,7 +444,7 @@ const CreateChallenge: React.FC = () => {
                   className="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2"
                 >
                   <Copy className="w-4 h-4" />
-                  <span>Copy Share Link</span>
+                  <span>{t('createChallenge.copyShareLink')}</span>
                 </motion.button>
 
                 <motion.button
@@ -463,7 +454,7 @@ const CreateChallenge: React.FC = () => {
                   className="w-full bg-purple-500 hover:bg-purple-600 text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2"
                 >
                   <QrCode className="w-4 h-4" />
-                  <span>{showQR ? 'Hide' : 'Show'} QR Code</span>
+                  <span>{showQR ? t('createChallenge.hideQR') : t('createChallenge.showQR')}</span>
                 </motion.button>
 
                 {showQR && (
@@ -487,14 +478,13 @@ const CreateChallenge: React.FC = () => {
                   className="w-full bg-brand hover:bg-brand-hover text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2 focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2"
                 >
                   <Share2 className="w-4 h-4" />
-                  <span>Go to Challenge</span>
+                  <span>{t('createChallenge.goToChallenge')}</span>
                 </motion.button>
               </div>
             </div>
           )}
         </motion.div>
 
-        {/* Goal Setting Modal */}
         {showGoalModal && selectedSport && (
           <GoalSettingModal
             isOpen={showGoalModal}

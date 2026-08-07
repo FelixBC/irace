@@ -2,14 +2,17 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Menu, X, Trophy, Plus, LogOut, Home, Moon, Sun } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getStravaAuthUrl } from '../../services/stravaService';
 import { createLogger } from '../../lib/logger';
+import LanguageToggle from './LanguageToggle';
 
 const log = createLogger('header');
 
 const Header: React.FC = () => {
+  const { t } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const { user, logout, isConnectedToStrava, disconnectStrava } = useAuth();
   const location = useLocation();
@@ -20,7 +23,6 @@ const Header: React.FC = () => {
     <header className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
-          {/* Logo — iRace brand blue, not Strava orange */}
           <Link to="/" className="flex items-center space-x-2">
             <motion.div
               animate={{ rotate: 360 }}
@@ -38,7 +40,6 @@ const Header: React.FC = () => {
             </motion.span>
           </Link>
 
-          {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center space-x-8">
             <motion.div
               whileHover={{ scale: 1.05 }}
@@ -50,7 +51,7 @@ const Header: React.FC = () => {
                 className="flex items-center space-x-2 text-gray-600 dark:text-gray-300 hover:text-brand transition-colors px-3 py-2 rounded-lg hover:bg-brand-faint dark:hover:bg-gray-800"
               >
                 <Home className="w-4 h-4" />
-                <span>Home</span>
+                <span>{t('header.home')}</span>
               </Link>
             </motion.div>
 
@@ -64,7 +65,7 @@ const Header: React.FC = () => {
                 className="flex items-center space-x-2 text-gray-600 dark:text-gray-300 hover:text-brand transition-colors px-3 py-2 rounded-lg hover:bg-brand-faint dark:hover:bg-gray-800"
               >
                 <Plus className="w-4 h-4" />
-                <span>Create Challenge</span>
+                <span>{t('header.createChallenge')}</span>
               </Link>
             </motion.div>
 
@@ -77,16 +78,16 @@ const Header: React.FC = () => {
                 to="/my-challenges"
                 className="text-gray-600 dark:text-gray-300 hover:text-brand transition-colors px-3 py-2 rounded-lg hover:bg-brand-faint dark:hover:bg-gray-800"
               >
-                My Challenges
+                {t('header.myChallenges')}
               </Link>
             </motion.div>
           </nav>
 
-          {/* User Menu */}
           <div className="flex items-center space-x-2 sm:space-x-4">
+            <LanguageToggle />
             <motion.button
               type="button"
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark')}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 400, damping: 10 }}
@@ -106,12 +107,12 @@ const Header: React.FC = () => {
                   className="flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 dark:focus:ring-offset-gray-900"
                 >
                   <img
-                    src={user.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}&size=32&background=2563EB&color=fff`}
-                    alt={user.name || 'User'}
+                    src={user.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || t('common.user'))}&size=32&background=2563EB&color=fff`}
+                    alt={user.name || t('common.user')}
                     className="w-8 h-8 rounded-full object-cover"
                   />
                   <span className="hidden md:block text-sm font-medium text-gray-700 dark:text-gray-200">
-                    {user.name || 'Athlete'}
+                    {user.name || t('common.athlete')}
                   </span>
                 </motion.button>
 
@@ -131,7 +132,7 @@ const Header: React.FC = () => {
                         className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200"
                         onClick={() => setIsUserMenuOpen(false)}
                       >
-                        Profile
+                        {t('header.profile')}
                       </Link>
                     </motion.div>
                     <motion.div
@@ -144,7 +145,7 @@ const Header: React.FC = () => {
                         className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200"
                         onClick={() => setIsUserMenuOpen(false)}
                       >
-                        My Challenges
+                        {t('header.myChallenges')}
                       </Link>
                     </motion.div>
                     <motion.div
@@ -157,7 +158,7 @@ const Header: React.FC = () => {
                         className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200"
                         onClick={() => setIsUserMenuOpen(false)}
                       >
-                        Settings
+                        {t('header.settings')}
                       </Link>
                     </motion.div>
                     {isConnectedToStrava && (
@@ -174,12 +175,12 @@ const Header: React.FC = () => {
                               await disconnectStrava();
                             } catch (disconnectError) {
                               log.error('disconnect strava failed', disconnectError);
-                              window.alert('Could not disconnect Strava. Try again or remove the app in Strava settings.');
+                              window.alert(t('header.disconnectStravaFailed'));
                             }
                           }}
                           className="block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200"
                         >
-                          Disconnect Strava
+                          {t('header.disconnectStrava')}
                         </button>
                       </motion.div>
                     )}
@@ -196,14 +197,13 @@ const Header: React.FC = () => {
                         className="block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200"
                       >
                         <LogOut className="w-4 h-4 inline mr-2" />
-                        Logout
+                        {t('header.logout')}
                       </button>
                     </motion.div>
                   </motion.div>
                 )}
               </div>
             ) : (
-              /* Official Strava connect button for unauthenticated users */
               <motion.a
                 href={getStravaAuthUrl(location.pathname)}
                 onClick={(e) => { if (isConnectedToStrava) e.preventDefault(); }}
@@ -211,36 +211,34 @@ const Header: React.FC = () => {
                 whileTap={{ scale: 0.97 }}
                 transition={{ type: 'spring', stiffness: 400, damping: 10 }}
                 className="focus:outline-none focus:ring-2 focus:ring-strava-orange focus:ring-offset-2 dark:focus:ring-offset-gray-900 rounded"
-                aria-label="Connect with Strava"
+                aria-label={t('header.connectWithStrava')}
               >
                 <img
                   src="/strava/btn_strava_connect_with_orange.svg"
-                  alt="Connect with Strava"
+                  alt={t('header.connectWithStrava')}
                   className="h-10 w-auto dark:hidden"
                 />
                 <img
                   src="/strava/btn_strava_connect_with_white.svg"
-                  alt="Connect with Strava"
+                  alt={t('header.connectWithStrava')}
                   className="h-10 w-auto hidden dark:block"
                 />
               </motion.a>
             )}
 
-            {/* Mobile Menu Button */}
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 400, damping: 10 }}
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               className="md:hidden p-2 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-              aria-label="Toggle menu"
+              aria-label={t('header.toggleMenu')}
             >
               {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </motion.button>
           </div>
         </div>
 
-        {/* Mobile Menu */}
         {isMenuOpen && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
@@ -255,7 +253,7 @@ const Header: React.FC = () => {
                 onClick={() => setIsMenuOpen(false)}
               >
                 <Home className="w-4 h-4" />
-                <span>Home</span>
+                <span>{t('header.home')}</span>
               </Link>
               <Link
                 to="/create"
@@ -263,14 +261,14 @@ const Header: React.FC = () => {
                 onClick={() => setIsMenuOpen(false)}
               >
                 <Plus className="w-4 h-4" />
-                <span>Create Challenge</span>
+                <span>{t('header.createChallenge')}</span>
               </Link>
               <Link
                 to="/my-challenges"
                 className="text-gray-600 dark:text-gray-300 hover:text-brand transition-colors px-3 py-2 rounded-lg hover:bg-brand-faint dark:hover:bg-gray-800"
                 onClick={() => setIsMenuOpen(false)}
               >
-                My Challenges
+                {t('header.myChallenges')}
               </Link>
             </nav>
           </motion.div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation, Trans } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { Challenge, ChallengeStatus, UserStats } from '../../types';
 import { ChallengeService } from '../../services/challengeService';
@@ -16,6 +17,7 @@ import ProfileFooterStrip from './ProfileFooterStrip';
 const log = createLogger('profile-page');
 
 const ProfilePage: React.FC = () => {
+  const { t } = useTranslation();
   const { user, isConnectedToStrava } = useAuth();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,16 +78,16 @@ const ProfilePage: React.FC = () => {
           />
           <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center">
             <p className="text-sm font-medium text-gray-900 dark:text-white mb-1">
-              Connect Strava to populate your profile
+              {t('profile.connectStravaTitle')}
             </p>
             <p className="text-xs text-gray-500 dark:text-gray-400 mb-5">
-              Activity history, streaks, and challenge stats all come from Strava.
+              {t('profile.connectStravaDescription')}
             </p>
             <a
               href="/settings"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-medium transition-colors"
             >
-              Go to Settings
+              {t('profile.goToSettings')}
             </a>
           </div>
           <ProfileFooterStrip />
@@ -102,11 +104,13 @@ const ProfilePage: React.FC = () => {
             role="alert"
             className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-100"
           >
-            <p className="font-medium">Profile stats could not be loaded</p>
+            <p className="font-medium">{t('profile.statsErrorTitle')}</p>
             <p className="text-amber-800/90 dark:text-amber-200/90 mt-1">{statsError}</p>
             <p className="text-xs text-amber-700/80 dark:text-amber-300/80 mt-2">
-              If you use local dev, run <code className="font-mono">vercel dev</code> so{' '}
-              <code className="font-mono">/api</code> routes are available (Vite alone does not serve them).
+              <Trans
+                i18nKey="profile.statsErrorDevHint"
+                components={{ code: <code className="font-mono" /> }}
+              />
             </p>
           </div>
         )}

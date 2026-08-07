@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Crown } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { RaceTrack as RaceTrackType, Sport } from '../../types';
 
 interface RaceTrackProps {
@@ -65,32 +66,39 @@ const sportConfig = {
 };
 
 const RaceTrack: React.FC<RaceTrackProps> = ({ track, timeRemaining }) => {
+  const { t } = useTranslation();
   const config = sportConfig[track.sport];
+  const isStrength = track.sport === Sport.WEIGHT_TRAINING;
+  const goalUnit = isStrength ? t('common.sessions') : t('common.km');
+  const currentUnit = isStrength ? ` ${t('common.sets')}` : 'km';
+  const goalUnitFmt = isStrength ? ` ${t('common.sessions')}` : 'km';
 
   return (
     <div className={`${config.bgColor} ${config.borderColor} border rounded-xl p-6 mb-6`}>
-      {/* Track Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center space-x-3">
           <span className="text-2xl">{config.icon}</span>
           <div>
             <h3 className={`text-lg font-semibold ${config.textColor} capitalize`}>
-              {track.sport}
+              {t(`sports.${track.sport}` as const)}
             </h3>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              {track.participants.length} participants
+              {t('race.track.participants', { count: track.participants.length })}
             </p>
-            {/* Challenge Goal Badge */}
             <div className="mt-2">
               <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">
-                🎯 Goal: {track.maxDistance.toFixed(1)} {track.sport === Sport.WEIGHT_TRAINING ? 'sessions' : 'km'}
+                {t('race.track.goal', { value: track.maxDistance.toFixed(1), unit: goalUnit })}
               </span>
             </div>
-            {/* Progress vs Goal */}
             {track.participants.length === 1 && track.participants[0] && (
               <div className="mt-2 text-sm">
                 <span className="text-gray-600 dark:text-gray-300">
-                  Progress: {track.participants[0].distance.toFixed(1)}{track.sport === Sport.WEIGHT_TRAINING ? ' sets' : 'km'} / {track.maxDistance.toFixed(1)}{track.sport === Sport.WEIGHT_TRAINING ? ' sessions' : 'km'}
+                  {t('race.track.progress', {
+                    current: track.participants[0].distance.toFixed(1),
+                    unitCurrent: currentUnit,
+                    goal: track.maxDistance.toFixed(1),
+                    unitGoal: goalUnitFmt,
+                  })}
                 </span>
                 <div className="mt-1 w-full bg-gray-200 dark:bg-gray-600 rounded-full h-2">
                   <motion.div
@@ -114,7 +122,7 @@ const RaceTrack: React.FC<RaceTrackProps> = ({ track, timeRemaining }) => {
               </span>
             </div>
           )}
-          <p className="text-xs text-gray-500 dark:text-gray-400">{timeRemaining} left</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{timeRemaining}</p>
         </div>
       </div>
 

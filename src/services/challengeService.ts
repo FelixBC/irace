@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Challenge, Sport, ChallengeType, ChallengeStatus } from '../types';
-import { API_BASE_URL, CHALLENGES, USER_CHALLENGES, UPDATE_PROGRESS } from '../config/api';
+import { API_BASE_URL, CHALLENGES, USER_CHALLENGES } from '../config/api';
 import { addDays } from 'date-fns';
 import { createLogger } from '../lib/logger';
 import { assertOk, authFetch, getAccessToken, jsonAuthHeaders, parseJsonResponse, readJsonOrNull } from '../lib/apiClient';
@@ -25,8 +25,6 @@ export interface CreateChallengeData {
   creatorParticipantSharingAck: boolean;
 }
 
-export type ChallengeProgressPayload = Record<string, unknown>;
-
 /** Response shape from POST /api/strava/sync (server may extend fields). */
 export interface StravaSyncApiResponse {
   success?: boolean;
@@ -35,7 +33,15 @@ export interface StravaSyncApiResponse {
   totalDistance?: number;
   activities?: number;
   error?: string;
+  done?: boolean;
+  nextCursor?: number;
   [key: string]: unknown;
+}
+
+export interface StravaSyncProgress {
+  totalSynced: number;
+  totalDistanceKm: number;
+  batches: number;
 }
 
 export interface TauntPresetDto {
@@ -200,48 +206,65 @@ export class ChallengeService {
     }
   }
 
-  static async updateChallengeProgress(
-    challengeId: string,
-    userId: string,
-    progress: ChallengeProgressPayload
-  ): Promise<void> {
-    try {
-      const response = await fetch(UPDATE_PROGRESS(challengeId), {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ userId, progress }),
-      });
-
-      await assertOk(response, 'Failed to update progress');
-    } catch (error) {
-      log.error('updateChallengeProgress failed', error);
-      throw new Error('Failed to update progress. Please try again.');
+  /**
+   * Sync one batch from Strava. The server processes ~30 activities and returns
+   * a `nextCursor` until `done: true`. Prefer `syncStravaActivitiesFull` for the
+   * typical "sync everything" UX.
+   */
+  static async syncStravaActivitiesBatch(options: {
+    challengeId?: string;
+    cursor?: number;
+    pageSize?: number;
+  } = {}): Promise<StravaSyncApiResponse> {
+    if (!getAccessToken()) {
+      throw new Error('Please sign in to sync Strava activities.');
     }
+    const response = await authFetch(`${API_BASE_URL}/strava/sync`, {
+      method: 'POST',
+      headers: jsonAuthHeaders(),
+      body: JSON.stringify(options),
+    });
+    if (!response.ok) {
+      const errorData = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errorData.error || `Failed to sync Strava activities: ${response.statusText}`);
+    }
+    return await parseJsonResponse(response, stravaSyncResponseSchema);
   }
 
-  static async syncStravaActivities(challengeId?: string): Promise<StravaSyncApiResponse> {
-    try {
-      if (!getAccessToken()) {
-        throw new Error('Please sign in to sync Strava activities.');
+  /**
+   * Drive the full sync to completion by chaining batched calls. Reports
+   * incremental progress via `onProgress` so the UI can show a counter without
+   * blocking on the final response.
+   */
+  static async syncStravaActivitiesFull(
+    challengeId?: string,
+    onProgress?: (progress: StravaSyncProgress) => void
+  ): Promise<StravaSyncProgress> {
+    let cursor: number | undefined;
+    const progress: StravaSyncProgress = { totalSynced: 0, totalDistanceKm: 0, batches: 0 };
+    /* Hard cap so a buggy server can't keep us looping forever (50 * 30 = 1500 activities). */
+    for (let i = 0; i < 50; i++) {
+      let batch: StravaSyncApiResponse;
+      try {
+        batch = await this.syncStravaActivitiesBatch({ challengeId, cursor });
+      } catch (error) {
+        log.error('syncStravaActivitiesFull batch failed', error);
+        throw new Error('Failed to sync Strava activities. Please try again.');
       }
-      const response = await authFetch(`${API_BASE_URL}/strava/sync`, {
-        method: 'POST',
-        headers: jsonAuthHeaders(),
-        body: JSON.stringify({ challengeId }),
-      });
+      progress.totalSynced += batch.syncedCount ?? 0;
+      progress.totalDistanceKm += batch.totalDistance ?? 0;
+      progress.batches += 1;
+      onProgress?.(progress);
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Failed to sync Strava activities: ${response.statusText}`);
-      }
-
-      return await parseJsonResponse(response, stravaSyncResponseSchema);
-    } catch (error) {
-      log.error('syncStravaActivities failed', error);
-      throw new Error('Failed to sync Strava activities. Please try again.');
+      if (batch.done || !batch.nextCursor) break;
+      cursor = batch.nextCursor;
     }
+    return progress;
+  }
+
+  /** Backwards-compatible single-batch alias retained for older call sites. */
+  static async syncStravaActivities(challengeId?: string): Promise<StravaSyncApiResponse> {
+    return this.syncStravaActivitiesBatch({ challengeId });
   }
 
   static async getTaunts(inviteCode: string, limit = 20): Promise<TauntsListResponse> {

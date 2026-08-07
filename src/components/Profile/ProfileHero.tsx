@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Calendar, Flame, TrendingUp, Trophy } from 'lucide-react';
 import { format } from 'date-fns';
+import { useTranslation } from 'react-i18next';
 import { User, Challenge, Sport, UserStats } from '../../types';
 
 const SPORT_ICONS: Partial<Record<Sport, string>> = {
@@ -12,16 +13,6 @@ const SPORT_ICONS: Partial<Record<Sport, string>> = {
   [Sport.HIKING]: '🥾',
   [Sport.WEIGHT_TRAINING]: '💪',
   [Sport.YOGA]: '🧘',
-};
-
-const SPORT_LABELS: Partial<Record<Sport, string>> = {
-  [Sport.RUNNING]: 'Runner',
-  [Sport.CYCLING]: 'Cyclist',
-  [Sport.SWIMMING]: 'Swimmer',
-  [Sport.WALKING]: 'Walker',
-  [Sport.HIKING]: 'Hiker',
-  [Sport.WEIGHT_TRAINING]: 'Strength Athlete',
-  [Sport.YOGA]: 'Yogi',
 };
 
 function getInitials(name: string): string {
@@ -48,6 +39,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({
   pastChallenges,
   stats,
 }) => {
+  const { t } = useTranslation();
   const primarySport = useMemo<Sport | null>(() => {
     const sports = [...activeChallenges, ...pastChallenges].flatMap(c => c.sports);
     if (sports.length === 0) return null;
@@ -57,7 +49,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({
   }, [activeChallenges, pastChallenges]);
 
   const memberSince = stats?.memberSince
-    ? `Member since ${format(new Date(stats.memberSince), 'MMM yyyy')}`
+    ? t('profile.memberSince', { date: format(new Date(stats.memberSince), 'MMM yyyy') })
     : null;
 
   const weekDist = stats?.weeklyStats.distance ?? null;
@@ -81,7 +73,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({
           {user.image ? (
             <img
               src={user.image}
-              alt={user.name ?? 'Athlete'}
+              alt={user.name ?? t('common.athlete')}
               className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover ring-4 ring-white dark:ring-gray-900 shadow-md"
             />
           ) : (
@@ -97,12 +89,12 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-3 mb-1">
             <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white truncate">
-              {user.name ?? 'Athlete'}
+              {user.name ?? t('common.athlete')}
             </h1>
             {primarySport && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-brand-faint dark:bg-brand/20 text-brand dark:text-brand-light">
                 <span aria-hidden="true">{SPORT_ICONS[primarySport]}</span>
-                {SPORT_LABELS[primarySport]}
+                {t(`profile.sportLabels.${primarySport}` as const)}
               </span>
             )}
           </div>
@@ -137,7 +129,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({
                 <Sk className="h-6 w-10 mx-auto mb-1" />
               )}
               <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                {streak === 1 ? 'day streak' : 'day streak'}
+                {t('profile.dayStreak')}
               </p>
             </div>
 
@@ -172,7 +164,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({
                 <Sk className="h-6 w-12 mx-auto mb-1" />
               )}
               <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                km this week
+                {t('profile.kmThisWeek')}
               </p>
             </div>
 
@@ -200,7 +192,7 @@ const ProfileHero: React.FC<ProfileHeroProps> = ({
                 <Sk className="h-6 w-10 mx-auto mb-1" />
               )}
               <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                Win rate
+                {t('profile.winRate')}
               </p>
             </div>
           </div>

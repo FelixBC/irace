@@ -1,11 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { subDays, format, startOfDay } from 'date-fns';
+import { useTranslation } from 'react-i18next';
 import { HeatmapCell } from '../../types';
 
 type Range = '12wk' | '6mo' | '1yr';
 
 const RANGE_DAYS: Record<Range, number> = { '12wk': 84, '6mo': 182, '1yr': 365 };
-const RANGE_LABELS: Record<Range, string> = { '12wk': '12 weeks', '6mo': '6 months', '1yr': '1 year' };
 
 function intensityClass(distance: number): string {
   if (distance <= 0) return 'bg-gray-100 dark:bg-gray-800';
@@ -20,7 +20,15 @@ interface ActivityHeatmapProps {
 }
 
 const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ cells = [] }) => {
+  const { t } = useTranslation();
   const [range, setRange] = useState<Range>('12wk');
+
+  const RANGE_LABELS: Record<Range, string> = {
+    '12wk': t('profile.heatmap.range12wk'),
+    '6mo': t('profile.heatmap.range6mo'),
+    '1yr': t('profile.heatmap.range1yr'),
+  };
+
   const weeks = useMemo(() => {
     const days = RANGE_DAYS[range];
     const today = startOfDay(new Date());
@@ -42,11 +50,22 @@ const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ cells = [] }) => {
     return result;
   }, [range, cells]);
 
+  const tooltip = (cell: { label: string; distance: number; count: number }) => {
+    if (cell.distance <= 0) return `${cell.label}: ${t('profile.heatmap.noActivity')}`;
+    const label = cell.count === 1 ? t('profile.heatmap.activity_one') : t('profile.heatmap.activity_other');
+    return t('profile.heatmap.tooltip', {
+      date: cell.label,
+      distance: cell.distance.toFixed(1),
+      count: cell.count,
+      label,
+    });
+  };
+
   return (
-    <section aria-label="Activity heatmap">
+    <section aria-label={t('profile.heatmap.title')}>
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Activity Heatmap</h2>
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">{t('profile.heatmap.title')}</h2>
           <div className="flex gap-1 p-0.5 bg-gray-100 dark:bg-gray-800 rounded-lg">
             {(['12wk', '6mo', '1yr'] as Range[]).map(r => (
               <button
@@ -66,7 +85,7 @@ const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ cells = [] }) => {
 
         {cells.length === 0 && (
           <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">
-            Full activity history coming soon — requires backend aggregation endpoint.
+            {t('profile.heatmap.hint')}
           </p>
         )}
 
@@ -83,7 +102,7 @@ const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ cells = [] }) => {
                   {week.map((cell, di) => (
                     <div
                       key={di}
-                      title={`${cell.label}: ${cell.distance > 0 ? `${cell.distance.toFixed(1)} km (${cell.count} ${cell.count === 1 ? 'activity' : 'activities'})` : 'No activity'}`}
+                      title={tooltip(cell)}
                       className={`w-3 h-3 rounded-sm ${intensityClass(cell.distance)} transition-colors cursor-default`}
                     />
                   ))}
@@ -97,7 +116,7 @@ const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ cells = [] }) => {
         </div>
 
         <div className="flex items-center gap-1.5 mt-3 justify-end">
-          <span className="text-[9px] text-gray-400 dark:text-gray-600">Less</span>
+          <span className="text-[9px] text-gray-400 dark:text-gray-600">{t('profile.heatmap.less')}</span>
           {[
             'bg-gray-100 dark:bg-gray-800',
             'bg-brand/25',
@@ -107,7 +126,7 @@ const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({ cells = [] }) => {
           ].map((cls, i) => (
             <div key={i} className={`w-3 h-3 rounded-sm ${cls}`} />
           ))}
-          <span className="text-[9px] text-gray-400 dark:text-gray-600">More</span>
+          <span className="text-[9px] text-gray-400 dark:text-gray-600">{t('profile.heatmap.more')}</span>
         </div>
       </div>
     </section>

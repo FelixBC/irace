@@ -1,32 +1,106 @@
-# Architecture notes
+# Architecture
 
-## API routes (Vercel)
+How the pieces fit and which boundaries matter. For running it, see [DEPLOYMENT.md](./DEPLOYMENT.md).
 
-Handlers under **`api/`** are **TypeScript** (`VercelRequest` / `VercelResponse` from `@vercel/node`). Shared helpers live in **`server/`** (mostly JavaScript today). Local API typecheck: `npm run typecheck:api`.
+## Runtimes
 
-- **`GET /api/challenges/user/:userId`** — requires `Authorization: Bearer <session>`; only returns data when the session user matches `userId`. Response includes **`myProgress`** (0–100) from the caller’s `Participation.currentDistance` vs `Challenge.goal`. Shared helpers: `server/apiHelpers.ts`, `server/myChallengeProgress.ts`.
+Three, and mixing them up is the most common source of bugs here:
 
-## Database: Prisma
+| Runtime | Code | Rules |
+| --- | --- | --- |
+| Browser | `src/` | Anything here is public. No secrets, no Strava tokens. |
+| Serverless (Node) | `api/`, `server/` | Holds every secret. Stateless between invocations. |
+| Shared | `shared/` | Imported by both — must stay dependency-free and runtime-agnostic. |
 
-The app uses **[Prisma](https://www.prisma.io/)** for the PostgreSQL schema, migrations, and all runtime database access from API routes and server workers.
+`src/` and `api/`+`server/` are **separate TypeScript projects** (`tsconfig.app.json` and `tsconfig.api.json`). `npm run typecheck` runs both. Keeping them apart is what stops browser code importing a module that reads `process.env`.
 
-- Per-request / serverless handlers use **`createFreshPrismaClient()`** from `server/prisma.ts` and **`$disconnect()`** in `finally` blocks.
-- **`src/lib/db.ts`** and other app code use the shared client where appropriate; reserve **`$queryRaw`** only for queries that cannot be expressed cleanly in the Prisma API.
+## The Strava token boundary
 
-## Logging
+The single most important invariant in this codebase:
 
-Scoped loggers live in `server/logger.ts` (Node) and `src/lib/logger.ts` (browser). See inline comments for `LOG_DEBUG` on the server.
+> **Strava OAuth tokens never reach the browser.**
 
-## Shared modules
+`/api/auth/session` returns `hasStravaLink: boolean` — derived from `u.stravaTokens != null` — and never the tokens themselves. The Zod schema in `src/schemas/apiResponses.ts` has no token fields, so a server regression that started sending them would fail validation rather than quietly leak them.
 
-- **`shared/stravaSportType.js`** — maps Strava activity `type` / `sport_type` strings to Prisma `Sport` enum values. Imported from `server/*`, Vite (`src/`), and covered by tests.
+Every Strava read is proxied: the browser calls our API (`src/services/stravaProxy.ts`), and the server attaches tokens, refreshes them when expired, and talks to Strava. There is deliberately no client-side Strava HTTP code left — `src/lib/strava.ts` and `src/services/stravaDataService.ts` were deleted for this reason. Don't reintroduce them.
+
+At rest, tokens are encrypted with AES-256-GCM (`server/stravaTokenCrypto.ts`) when `STRAVA_TOKEN_ENCRYPTION_KEY` is set. Encryption is fail-open on write (no key → plaintext, still works) and fail-loud on read (encrypted row + no key → throw). See the ordering hazard in DEPLOYMENT.md.
+
+## API surface
+
+12 serverless functions — **exactly the Hobby plan ceiling**. New routes go inside existing handlers, not new files.
+
+| Route | Methods | Notes |
+| --- | --- | --- |
+| `api/auth/[action]` | POST | `exchange`, `refresh` |
+| `api/auth/session/` | GET | Returns user + `hasStravaLink` |
+| `api/auth/logout` | POST | Revokes the refresh token |
+| `api/auth/strava/callback` | GET | OAuth redirect target |
+| `api/challenges/` | GET POST DELETE | Collection; `?id=` serves a single challenge from the DB |
+| `api/challenges/taunts` | GET POST | |
+| `api/challenges/user/[userId]/` | GET | Bearer required; only when session user matches `userId`. Includes `myProgress` (0–100). |
+| `api/users/[userId]/stats` | GET | Profile dashboard aggregates |
+| `api/user/` | POST DELETE | Profile update; DELETE is account deletion |
+| `api/strava/[action]` | POST/GET | `sync`, `disconnect`, `recent-activities` |
+| `api/strava/webhook` | GET POST | GET = subscription handshake, POST = activity events |
+| `api/push/[action]` | POST | `subscribe`, `unsubscribe` |
+
+## Auth
+
+Custom tokens, **no next-auth**:
+
+- **Access token** — 15-minute JWT, signed with `AUTH_SESSION_SECRET`.
+- **Refresh token** — 30-day opaque token, stored hashed.
+
+Both live in `sessionStorage` (`src/lib/sessionStore.ts`): survives F5 in the same tab, gone on tab close. Deliberately not `localStorage`.
+
+`authFetch` in `src/lib/apiClient.ts` is the only way authenticated requests should be made — it injects the Bearer token and transparently refreshes an expired access token.
+
+## Data
+
+Prisma over PostgreSQL. Models: `User`, `Account`, `Session`, `Challenge`, `Participation`, `Activity`, `ChallengeTaunt`, `PushSubscription`, `VerificationToken`, `RateLimitBucket`, `Avatar`.
+
+Each serverless handler creates a **fresh** client via `createFreshPrismaClient()` (`server/prisma.ts`) and calls `$disconnect()` in a `finally` block. No global shared instance — a connection held across invocations exhausts the pool.
+
+## Server modules
+
+`server/` is 21 TypeScript modules (plus 10 test files). The ones worth knowing:
+
+| Module | Responsibility |
+| --- | --- |
+| `authTokens.ts` / `authSession.ts` | Issue, verify, and rotate tokens |
+| `rateLimit.ts` | Postgres-backed limiter (`RateLimitBucket`). Falls back to per-instance memory with a logged warning if the table is missing. |
+| `stravaTokenCrypto.ts` | AES-256-GCM at rest |
+| `stravaTokenRefresh.ts` | Refreshes expired Strava tokens |
+| `stravaHandlers.ts` / `stravaActivities.ts` | Strava reads and activity mapping |
+| `stravaWebhookProcessor.ts` | Webhook event handling |
+| `cors.ts` | **Fails closed** — no ACAO header when no allowlist is configured |
+| `logger.ts` | JSON in production, human-readable in dev, recursive key-based redaction of tokens/cookies |
+| `observability.ts` | Sentry init; no-op until `SENTRY_DSN` exists |
+| `safePath.ts` | Path traversal guard |
+| `challengeLifecycle.ts` | Status transitions |
+| `myChallengeProgress.ts` | Progress computation |
+
+`shared/stravaSportType.ts` maps Strava `type`/`sport_type` strings to the Prisma `Sport` enum. Imported from both runtimes, so it stays dependency-free.
+
+## Frontend
+
+React 18 + Vite, `react-router-dom` v7, Tailwind, framer-motion. All ten routes are lazy-loaded in `src/App.tsx` behind a `Suspense` fallback, wrapped in `ErrorBoundary` → `ThemeProvider` → `ToastProvider` → `AuthProvider`.
+
+Every API response the frontend consumes is validated through a Zod schema in `src/schemas/apiResponses.ts`. This is a security boundary, not a formality — it's what enforces the token invariant above.
+
+UI strings go through `t()` (i18next, English + Spanish, `src/i18n/`). Language is detected from `localStorage['irace.lang']` then the browser, falling back to English.
 
 ## Tests
 
-- **Vitest** (`npm run test`): `shared/*.test.ts`, `server/*.test.ts` — pure helpers (`normalizeSports`, Strava sport mapping, opt-in TLS env). API routes stay integration-tested manually or via staging until you add HTTP-level tests.
+Vitest, 49 tests across 12 files: `server/*.test.ts`, `shared/*.test.ts`, `src/schemas/apiResponses.test.ts`. They cover pure helpers and security-relevant logic — token crypto, rate limiting, CORS, redaction, path safety, webhook processing.
 
-## Docs index
+API routes have no HTTP-level tests yet; they're exercised manually or in preview.
 
-- Deployment / DB: `DATABASE_VERCEL.md`, `VERCEL_DOMAIN.md`
-- Strava: `STRAVA_WEBHOOK.md`, `STRAVA_SUBMISSION.md`, `STRAVA_REVIEW.md`
-- Push: `WEB_PUSH.md`
+## Quality gate
+
+```bash
+npm run verify   # typecheck (both projects) + lint + tests
+```
+
+Plus `npm run compliance`, which enforces Strava brand rules mechanically (asset paths, no raw Strava-orange hex outside an allowlist, "Strava" never as an `<h1>`). CI runs both, plus a build, on every push and PR to `main`.

@@ -233,6 +233,20 @@ A Strava API reviewer walking through the app would check these items. Current s
 
 ## Section 3 — Known Risks in iRace Today and Resolutions
 
+> **Register status — verified against the code on 2026-08-07.**
+>
+> **Confirmed resolved** (re-checked in the tree, not assumed):
+> - **RISK-2** — brand color is now `#2563EB` electric blue (`tailwind.config.js`). Strava orange is a reserved token restricted to the official Connect button, the Powered-by lockup, and View-on-Strava links.
+> - **RISK-3** — the official Connect asset (`/strava/btn_strava_connect_with_{orange,white}.svg`) is used in `LandingPage`, `SettingsPage`, `Header`, and `JoinChallenge`. No custom-styled Connect buttons remain.
+> - **RISK-4** — `api_logo_pwrdBy_strava_horiz_{orange,white}.svg` renders in `Footer.tsx`, light and dark variants.
+> - **RISK-5** — the global footer carries the full disclaimer (`footer.disclaimer` in the locale files), so every page shows it.
+> - **RISK-6** — no `<h1>` anywhere contains "Strava"; enforced mechanically by `npm run compliance` check [5], so it cannot silently regress.
+> - **RISK-7 / RISK-8** — the orange-to-red hero gradients are gone from `RaceView` and `JoinChallenge`. The `from-orange-400 to-red-500` occurrences that remain are **sport identity colors for running**, which `tailwind.config.js` explicitly scopes as non-brand.
+>
+> **Not re-verified — treat as still open until checked:** RISK-1 (ActivityFeed cross-user data), RISK-9 and RISK-10 (retention: the 7-day cache limit and 48-hour deletion on Strava-side delete), RISK-11 (AI/ML annotation — `npm run compliance` check [6] finds no AI endpoint co-location, but the underlying commitment is a backend policy question, not a code pattern).
+>
+> The resolution text under each entry below describes what *was to be done*; it has not been rewritten. Trust this status block and the code over the prose beneath it.
+
 ### RISK-1 (CRITICAL): ActivityFeed Component Architecture — R1
 
 **File:** `src/components/Race/ActivityFeed.tsx`
@@ -275,8 +289,9 @@ visually reads as "Strava-branded."
 
 ### RISK-3 (HIGH): Missing Official Strava Button Assets — R4
 
-**Files affected:** `src/components/Strava/StravaConnect.tsx`, `src/components/Home/LandingPage.tsx`,
+**Files affected:** `src/components/Home/LandingPage.tsx`,
 `src/components/Challenge/JoinChallenge.tsx`, `src/components/Layout/Header.tsx`
+(the former `src/components/Strava/StravaConnect.tsx` was deleted when Strava access moved server-side)
 
 **Problem:** Every "Connect Strava" button is a custom-styled HTML button. The Brand Guidelines
 require using the official Strava asset.

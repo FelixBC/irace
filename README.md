@@ -1,12 +1,14 @@
 # iRace
 
-**iRace** is an invite-only fitness challenge app powered by Strava: create a goal, share a link, and race your crew on real activities. It is not affiliated with Strava.
+**iRace** is an invite-only fitness challenge app powered by Strava: set a goal, share a link, and race your crew on real activities. Not affiliated with Strava.
+
+**Live:** [iraceapp.vercel.app](https://iraceapp.vercel.app)
 
 ---
 
 ## Screenshots
 
-Captures below live in [`docs/strava-submission-screenshots/`](docs/strava-submission-screenshots/) (same set used for Strava API review). Production deploy example: [iraceapp.vercel.app](https://iraceapp.vercel.app).
+Captures live in [`docs/strava-submission-screenshots/`](docs/strava-submission-screenshots/) — the same set used for Strava API review.
 
 ### Landing and home
 
@@ -38,7 +40,7 @@ Captures below live in [`docs/strava-submission-screenshots/`](docs/strava-submi
 
 ### Strava OAuth (on Strava)
 
-After you choose **Connect Strava** in the app, Strava handles login and authorization:
+After choosing **Connect Strava**, Strava handles login and authorization:
 
 | Strava login | Authorize app (scopes) |
 | --- | --- |
@@ -48,72 +50,66 @@ After you choose **Connect Strava** in the app, Strava handles login and authori
 
 ## Features
 
-- Strava OAuth and activity-based progress for distance challenges
-- Multi-sport challenges (running, cycling, swimming, and more)
-- Shareable invite links; demo challenge for trying the UI without Strava
-- Responsive UI (React, Tailwind, Framer Motion)
-- PostgreSQL with Prisma for schema and app queries
+- Strava OAuth with activity-based progress toward distance goals
+- Multi-sport challenges (running, cycling, swimming, and more) with per-sport goals
+- Shareable invite links, plus a demo challenge for trying the UI without connecting Strava
+- Profile dashboard: lifetime stats, activity heatmap, streaks and PBs, head-to-head, challenge history
+- Taunts between participants, and optional web push notifications
+- English and Spanish, light and dark
+- Responsive UI (React, Tailwind, framer-motion)
 
 ## Tech stack
 
-- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Framer Motion
-- **Auth:** Strava OAuth 2.0 (server-side token handling)
-- **Data:** PostgreSQL, Prisma ([architecture notes](docs/ARCHITECTURE.md))
-- **API:** Vercel serverless routes under `api/`
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, framer-motion, react-router-dom v7
+- **Backend:** Vercel serverless functions (TypeScript) under `api/`
+- **Database:** PostgreSQL via Prisma, hosted on Neon
+- **Auth:** Custom JWT access tokens + opaque refresh tokens — no next-auth
+- **External:** Strava OAuth 2.0, REST, and webhooks — all server-side
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit.
 
 ## Quick start
 
-**Prerequisites:** Node.js 18+, npm, and a PostgreSQL instance (local or hosted).
+**Prerequisites:** Node.js 20+, npm, and a PostgreSQL instance (local or hosted).
 
 ```bash
-git clone <your-repo-url>
-cd irace   # or whatever your clone folder is named
-npm install
+git clone https://github.com/FelixBC/irace
+cd irace
+npm install          # also runs prisma generate
+npm run dev          # http://localhost:5173
 ```
 
-Copy `.env.example` to `.env` / `.env.local` as needed. **Never expose `STRAVA_CLIENT_SECRET` in Vite** — keep it on the server only (e.g. Vercel).
-
-**Browser (public):**
+Copy `.env.example` to `.env` and fill it in. The minimum to boot:
 
 ```env
+# Server — never exposed to the browser
+DATABASE_URL=postgresql://...
+DATABASE_URL_UNPOOLED=postgresql://...   # same value for local Postgres
+AUTH_SESSION_SECRET=a_long_random_string
+STRAVA_CLIENT_ID=your_strava_client_id
+STRAVA_CLIENT_SECRET=your_strava_client_secret
+FRONTEND_URL=http://localhost:5173
+
+# Browser — public, ships in the bundle
 VITE_STRAVA_CLIENT_ID=your_strava_client_id
 VITE_SUPPORT_EMAIL=you@yourdomain.com
 ```
 
-**Server:**
+`AUTH_SESSION_SECRET` signs 15-minute access JWTs and hashes 30-day refresh tokens; auth routes error at runtime without it. **Never put `STRAVA_CLIENT_SECRET` behind a `VITE_` prefix** — that would ship it to every browser.
 
-```env
-STRAVA_CLIENT_ID=your_strava_client_id
-STRAVA_CLIENT_SECRET=your_strava_client_secret
-AUTH_SESSION_SECRET=your_long_random_secret_at_least_16_chars
-DATABASE_URL=postgresql://...
-FRONTEND_URL=https://your-app.example.com
-```
+In [Strava API Settings](https://www.strava.com/settings/api), set **Authorization Callback Domain** to your hostname only (no scheme, no path). `localhost` is always allowed for dev.
 
-Set **`AUTH_SESSION_SECRET`** to a long random string (server only). It signs **15-minute access JWTs** and hashes **30-day refresh tokens**; without it, auth routes will error at runtime.
-
-In [Strava API Settings](https://www.strava.com/settings/api), set the **Authorization Callback Domain** and redirect URI to match your app, e.g. `https://your-app.example.com/api/auth/strava/callback` (and the localhost equivalent for dev).
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173).
-
-**TLS errors to Postgres or APIs:** use a proper `DATABASE_URL` (hosted providers usually document SSL). Do not disable certificate checks in production. For rare local setups only, see `ALLOW_INSECURE_TLS` in [`.env.example`](.env.example) and [`server/optionalInsecureTls.ts`](server/optionalInsecureTls.ts).
+`npm run dev` serves the frontend only. For the API routes you also need the Vercel CLI (`vercel dev`). Full environment reference: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Before you push
 
-Run these locally and scan the diff before `git push`:
+```bash
+npm run verify       # typecheck (both TS projects) + lint + tests
+npm run compliance   # Strava brand rules
+npm run build        # prisma generate + production build
+```
 
-1. `npm run build` — Prisma client + Vite production build must succeed.
-2. `npm run test` — Vitest unit tests (shared helpers + server utilities).
-3. `npm run typecheck` — TypeScript for `api/` + `server/` + `src/` (`typecheck:api` + app `tsc`).
-4. `npm run lint` — ESLint clean (or only known accepted warnings). If the editor shows wrong types on `Session`, run `npx prisma generate` (also runs on `npm install` via `postinstall`).
-5. `git status` / `git diff` — no accidental files (`.env`, `.env.local`, `dist/`, editor junk).
-6. Secrets — `STRAVA_CLIENT_SECRET`, `AUTH_SESSION_SECRET`, DB passwords, VAPID private keys, webhook tokens must **not** appear in commits (use Vercel/env vars).
-7. Strava app settings — production **callback URL** still matches your deploy (see [Quick start](#quick-start) above).
-8. **Optional:** smoke the flows you changed (OAuth, join, race, webhook) on staging if you have it.
+CI runs all three on every push and PR to `main`, but running them locally is faster than waiting. Also scan `git status` for stray files, and confirm no secret is in the diff — `STRAVA_CLIENT_SECRET`, `AUTH_SESSION_SECRET`, DB passwords, VAPID private keys, and webhook tokens belong in env vars only.
 
 ## Scripts
 
@@ -121,37 +117,48 @@ Run these locally and scan the diff before `git push`:
 | --- | --- |
 | `npm run dev` | Vite dev server |
 | `npm run build` | `prisma generate` + production build |
-| `npm run preview` | Preview production build |
+| `npm run preview` | Preview the production build |
+| `npm run verify` | typecheck + lint + tests — the quality gate |
+| `npm run typecheck` | TypeScript for both projects (`api/`+`server/`+`shared/`, then `src/`) |
 | `npm run lint` | ESLint |
-| `npm run typecheck:api` | `tsc` for `api/`, `server/`, etc. (`tsconfig.api.json`) |
-| `npm run typecheck` | API + app TypeScript (`typecheck:api` + `tsconfig.app.json`) |
-| `npm run test` | Vitest (run once) |
-| `npm run test:watch` | Vitest watch mode |
+| `npm test` / `npm run test:watch` | Vitest |
+| `npm run compliance` | Strava brand and trademark checks |
+| `npm run db:setup` / `npm run db:clean` | Local database helpers |
+| `npm run generate-vapid` | Generate web push VAPID keys |
+| `npm run strava:webhook-register` | Register the Strava webhook subscription |
+| `npm run strava:encrypt-tokens` | One-shot re-encryption of stored Strava tokens |
 
 ## Docker
 
-Optional local stack (PostgreSQL and Redis) is defined in [`docker-compose.yml`](docker-compose.yml):
+Optional local Postgres and Redis, defined in [`docker-compose.yml`](docker-compose.yml):
 
 ```bash
 docker compose up -d
 ```
 
-Adjust `DATABASE_URL` to point at the postgres service if you run the app against that database.
+Point `DATABASE_URL` and `DATABASE_URL_UNPOOLED` at the postgres service to use it.
 
 ## Documentation
 
-- [Engineering guide](docs/REAL_APP_ENGINEERING_GUIDE.md) — mindset and codebase map (see also `docs/AUDIT_CHANGES.md`, `docs/ARCHITECTURE.md`)  
-- [Architecture](docs/ARCHITECTURE.md) — data layer and conventions  
-- Setup: [DATABASE_SETUP.md](docs/DATABASE_SETUP.md), [DEPLOY_INSTRUCTIONS.md](docs/DEPLOY_INSTRUCTIONS.md)  
-- Strava: [STRAVA_WEBHOOK.md](docs/STRAVA_WEBHOOK.md), [STRAVA_SUBMISSION.md](docs/STRAVA_SUBMISSION.md)  
-- Deployment: [VERCEL_DOMAIN.md](docs/VERCEL_DOMAIN.md), [DATABASE_VERCEL.md](docs/DATABASE_VERCEL.md)  
-- Screenshot index: [docs/strava-submission-screenshots/README.md](docs/strava-submission-screenshots/README.md)
+| Doc | What it covers |
+| --- | --- |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Runtimes, the Strava token boundary, API surface, auth, data |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Database, every env var, the canonical domain, rollout hazards |
+| [STRAVA_COMPLIANCE.md](docs/STRAVA_COMPLIANCE.md) | Strava's rules, reviewer checklist, open risk register |
+| [STRAVA_SUBMISSION.md](docs/STRAVA_SUBMISSION.md) | Submission copy, scopes, screenshots, pre-flight |
+| [STRAVA_WEBHOOK.md](docs/STRAVA_WEBHOOK.md) | Webhook subscription setup |
+| [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Tokens, components, visual language |
+| [WEB_PUSH.md](docs/WEB_PUSH.md) | Push notification setup |
+| [REAL_APP_ENGINEERING_GUIDE.md](docs/REAL_APP_ENGINEERING_GUIDE.md) | What production apps need, mapped onto this codebase |
+
+Contributor and agent conventions live in [CLAUDE.md](CLAUDE.md).
 
 ## Contributing
 
-1. Fork and create a branch  
-2. Make focused changes with clear commit messages  
-3. Open a pull request  
+1. Branch from `main`
+2. Make focused changes with clear commit messages
+3. `npm run verify` must pass
+4. Open a pull request
 
 ## License
 

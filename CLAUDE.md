@@ -1,66 +1,91 @@
 # Agent / contributor guidance
 
-Works for Claude Code, Cursor agent, and human contributors alike.
+For Claude Code, Cursor agents, and humans alike.
 
 ## Quick rules
 
-- **Before every `git commit` or `git push`**, run the full check from the repo root:
-  ```bash
-  npm run verify
-  ```
-  This runs TypeScript (`typecheck`), ESLint (`lint`), and unit tests (`vitest run`). Fix all failures before committing. Do not bypass with `--no-verify` unless you have an explicit, documented reason.
+Before every `git commit` or `git push`, from the repo root:
+
+```bash
+npm run verify      # typecheck + lint + tests
+npm run compliance  # Strava brand rules
+```
+
+Fix all failures before committing. Do not bypass with `--no-verify` without an explicit, documented reason.
 
 ## Stack
 
-- **Frontend:** React 18 + Vite + Tailwind CSS + framer-motion
-- **Routing:** react-router-dom v7 (file-based, client-side SPA)
+- **Frontend:** React 18 + Vite + Tailwind + framer-motion, react-router-dom v7 (client-side SPA)
 - **Backend:** Vercel serverless functions under `api/` (TypeScript, `@vercel/node`)
-- **Database:** PostgreSQL via Prisma (hosted on Neon in production)
-- **Auth:** Custom JWT access tokens + opaque refresh tokens (no next-auth)
-- **External API:** Strava OAuth + activity sync
+- **Database:** PostgreSQL via Prisma, Neon in production
+- **Auth:** Custom JWT access tokens + opaque refresh tokens — **no next-auth**
+- **External:** Strava OAuth + activity sync + webhooks
 
 ## Project layout
 
 ```
-api/        Vercel serverless handlers (one file = one route)
-server/     Shared server-side utilities (auth tokens, Prisma client, logger, etc.)
+api/        Vercel serverless handlers (one file = one function)
+server/     Server-side modules (auth, prisma, logger, rate limit, Strava, crypto)
 src/        React application
   components/
-  context/  React contexts (AuthContext, ThemeContext, ToastContext)
-  lib/      Client-side utilities (apiClient, sessionStore, logger)
-  schemas/  Zod schemas for runtime API response validation
-  services/ Client-side API call wrappers
-  config/   API endpoint constants
-shared/     Types and utilities shared between server and client
+  context/  AuthContext, ThemeContext, ToastContext
+  lib/      apiClient, sessionStore, logger, observability, pushNotifications
+  schemas/  Zod schemas validating every API response
+  services/ Client-side API wrappers
+  config/   API endpoints, canonical URLs, consent copy
+  i18n/     i18next setup + en/es locales
+shared/     Code imported by BOTH runtimes — keep dependency-free
 prisma/     Schema and migrations
-scripts/    One-off Node scripts (db setup, VAPID key generation, etc.)
+scripts/    One-off Node/tsx scripts
 ```
 
-## Key conventions
+## Invariants — breaking these is a bug, not a style choice
 
-- **Session storage:** Auth tokens live in `sessionStorage` (via `src/lib/sessionStore.ts`) — persists through F5 in the same tab, cleared on tab close. Do not move to `localStorage`.
-- **authFetch:** All authenticated API calls go through `src/lib/apiClient.ts` `authFetch`, which injects the Bearer token and handles silent access-token refresh.
-- **Prisma client:** Each serverless function creates a fresh Prisma client (`createFreshPrismaClient`) and disconnects in `finally`. Do not share a global instance across functions.
-- **Zod validation:** Every API response consumed by the frontend must be validated through a schema in `src/schemas/apiResponses.ts`.
-- **No console.log:** Use the typed logger (`createLogger`) from `src/lib/logger.ts` (frontend) or `server/logger.ts` (backend).
-- **No comments** unless the *why* is non-obvious. Never describe what the code does.
+**Strava tokens never reach the browser.** `/api/auth/session` returns `hasStravaLink: boolean`, never the tokens. All Strava calls are proxied through our server (`src/services/stravaProxy.ts` → our API → Strava). There is deliberately no client-side Strava HTTP code; don't add any. The Zod schemas enforce this — don't add token fields to them.
 
-## Running the app locally
+**The function count is capped at 12.** Vercel's Hobby plan allows 12 serverless functions and `api/` contains exactly 12. Adding a file under `api/` breaks the deploy. Add routes as query-param or method branches inside an existing handler — that's why single-challenge reads live in `api/challenges/index.ts` under `?id=`.
 
-```bash
-npm install        # also runs prisma generate via postinstall
-npm run dev        # Vite dev server (frontend only)
-```
+**Session storage, not local storage.** Auth tokens live in `sessionStorage` via `src/lib/sessionStore.ts` — survives F5 in the same tab, cleared on tab close. Don't move to `localStorage`.
 
-For API routes you need the Vercel CLI (`vercel dev`) and a `.env` file — see `.env.example`.
+**`authFetch` for every authenticated call.** `src/lib/apiClient.ts` injects the Bearer token and handles silent access-token refresh. Bypassing it means a request that won't recover from an expired token.
+
+**A fresh Prisma client per invocation.** Use `createFreshPrismaClient()` (`server/prisma.ts`) and `$disconnect()` in a `finally`. Never share a global instance across functions — held connections exhaust the Neon pool.
+
+**Validate every response with Zod.** Anything the frontend consumes goes through a schema in `src/schemas/apiResponses.ts`. This is a security boundary, not ceremony.
+
+**No `console.log`.** Use `createLogger` from `server/logger.ts` (backend) or `src/lib/logger.ts` (frontend). The server logger redacts token-shaped keys recursively; `console.log` does not.
+
+**No user-facing hardcoded strings.** Everything goes through `t()` with keys in `src/i18n/locales/{en,es}.json`. Both files must stay in sync.
+
+**Comments explain *why*, never *what*.** If the code already says what it does, the comment is noise that will later be wrong.
 
 ## TypeScript
 
-Two separate TS projects — keep them separate:
+Two separate projects — keep them separate:
 
 | Config | Scope |
-|---|---|
+| --- | --- |
 | `tsconfig.app.json` | React frontend (`src/`) |
-| `tsconfig.api.json` | Serverless functions (`api/`, `server/`, `shared/`) |
+| `tsconfig.api.json` | Serverless + shared (`api/`, `server/`, `shared/`) |
 
-Run both: `npm run typecheck` (runs both in sequence).
+`npm run typecheck` runs both. The split is what prevents browser code from importing a module that reads `process.env`.
+
+## Running locally
+
+```bash
+npm install   # runs prisma generate via postinstall
+npm run dev   # Vite dev server, frontend only
+```
+
+API routes need the Vercel CLI (`vercel dev`) and a `.env` — see `.env.example` and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Hazards worth knowing
+
+- **Token encryption rollout is order-dependent.** `decryptTokens()` is fail-loud. Set the key → deploy → *then* run `npm run strava:encrypt-tokens`. Reversing the last two breaks Strava sync for every connected user. Details in DEPLOYMENT.md.
+- **Rate limiting degrades silently.** Without the `RateLimitBucket` table, the limiter falls back to per-instance memory and logs a warning. Working ≠ distributed.
+- **CORS fails closed.** With neither `ALLOWED_ORIGINS` nor `FRONTEND_URL` set, no `Access-Control-Allow-Origin` is sent at all.
+- **Preview deploys currently share the production database.** Until a Neon preview branch exists, preview writes hit prod data.
+
+## Secrets
+
+Never read, print, or commit secrets. `.env` and `.env.*` are gitignored (`.env.example` is not). If a secret would enter a file or a transcript, stop and say so.

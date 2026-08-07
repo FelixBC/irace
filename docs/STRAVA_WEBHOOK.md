@@ -37,7 +37,7 @@ Strava allows **one** subscription per API application. After deploy:
 
 The script **lists** existing subscriptions, **deletes** them, then **creates** a new one pointing at your production `callback_url`.
 
-Strava will issue a **GET** to your callback to validate it—your server must respond within ~2 seconds (handled by `api/strava/webhook.js`).
+Strava will issue a **GET** to your callback to validate it—your server must respond within ~2 seconds (handled by `api/strava/webhook.ts`).
 
 ## Local development
 

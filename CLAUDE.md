@@ -43,7 +43,9 @@ scripts/    One-off Node/tsx scripts
 
 **Strava tokens never reach the browser.** `/api/auth/session` returns `hasStravaLink: boolean`, never the tokens. All Strava calls are proxied through our server (`src/services/stravaProxy.ts` → our API → Strava). There is deliberately no client-side Strava HTTP code; don't add any. The Zod schemas enforce this — don't add token fields to them.
 
-**The function count is capped at 12.** Vercel's Hobby plan allows 12 serverless functions and `api/` contains exactly 12. Adding a file under `api/` breaks the deploy. Add routes as query-param or method branches inside an existing handler — that's why single-challenge reads live in `api/challenges/index.ts` under `?id=`.
+**The function count is capped at 12.** Vercel's Hobby plan allows 12 serverless functions and `api/` contains exactly 12. Add routes as query-param or method branches inside an existing handler — that's why single-challenge reads live in `api/challenges/index.ts` under `?id=`.
+
+*Every* file under `api/` becomes a function — tests and helpers included, not just route handlers. Route tests live in `server/routes/`. This fails at `patchBuild`, **after** a fully successful build, so the logs read clean while the deployment is dead. `npm run check:functions` (part of `verify`) catches it before you push.
 
 **Session storage, not local storage.** Auth tokens live in `sessionStorage` via `src/lib/sessionStore.ts` — survives F5 in the same tab, cleared on tab close. Don't move to `localStorage`.
 

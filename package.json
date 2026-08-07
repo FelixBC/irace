@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "prisma generate && vite build",
     "lint": "eslint .",
-    "verify": "npm run typecheck && npm run lint && npm test",
+    "verify": "npm run check:functions && npm run typecheck && npm run lint && npm test",
     "typecheck:api": "tsc -p tsconfig.api.json",
     "typecheck": "npm run typecheck:api && tsc -p tsconfig.app.json --noEmit",
     "db:setup": "tsx scripts/setup-db.ts",
@@ -19,7 +19,8 @@
     "generate-vapid": "node scripts/generate-vapid-keys.mjs",
     "strava:webhook-register": "node scripts/register-strava-webhook.mjs",
     "strava:encrypt-tokens": "tsx scripts/encrypt-strava-tokens.ts",
-    "compliance": "node scripts/check-strava-compliance.mjs"
+    "compliance": "node scripts/check-strava-compliance.mjs",
+    "check:functions": "node scripts/check-function-count.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.14.0",

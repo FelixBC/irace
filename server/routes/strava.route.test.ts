@@ -1,22 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { makeReq, makeRes, makePrismaStub, firstArg } from '../../server/testing/httpHarness.js';
+import { makeReq, makeRes, makePrismaStub, firstArg } from '../testing/httpHarness.js';
 
 const prismaState: { client: unknown } = { client: makePrismaStub({}) };
 
-vi.mock('../../server/prisma.js', () => ({
+vi.mock('../prisma.js', () => ({
   createFreshPrismaClient: () => prismaState.client,
 }));
-vi.mock('../../server/cors.js', () => ({ applyCors: () => {} }));
-vi.mock('../../server/optionalInsecureTls.js', () => ({
+vi.mock('../cors.js', () => ({ applyCors: () => {} }));
+vi.mock('../optionalInsecureTls.js', () => ({
   applyOptionalInsecureTlsFromEnv: () => {},
 }));
-vi.mock('../../server/rateLimit.js', () => ({
+vi.mock('../rateLimit.js', () => ({
   rateLimitAsync: async () => ({ ok: true }),
   getClientIp: () => '127.0.0.1',
 }));
-vi.mock('../../server/authSession.js', () => ({ resolveBearerUserId: async () => 'u1' }));
+vi.mock('../authSession.js', () => ({ resolveBearerUserId: async () => 'u1' }));
 
-const { default: handler } = await import('./[action].js');
+const { default: handler } = await import('../../api/strava/[action].js');
 
 const ORIGINAL_SECRET = process.env.CRON_SECRET;
 

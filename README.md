@@ -118,7 +118,8 @@ CI runs all three on every push and PR to `main`, but running them locally is fa
 | `npm run dev` | Vite dev server |
 | `npm run build` | `prisma generate` + production build |
 | `npm run preview` | Preview the production build |
-| `npm run verify` | typecheck + lint + tests — the quality gate |
+| `npm run verify` | function-count + typecheck + lint + tests — the quality gate |
+| `npm run check:functions` | Guards Vercel's 12-function Hobby ceiling |
 | `npm run typecheck` | TypeScript for both projects (`api/`+`server/`+`shared/`, then `src/`) |
 | `npm run lint` | ESLint |
 | `npm test` / `npm run test:watch` | Vitest |

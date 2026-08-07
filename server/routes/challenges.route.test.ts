@@ -1,27 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { makeReq, makeRes, makePrismaStub, firstArg } from '../../server/testing/httpHarness.js';
+import { makeReq, makeRes, makePrismaStub, firstArg } from '../testing/httpHarness.js';
 
 /* Mocked at the module boundary so the handler runs for real — its routing, query
    parsing, authorization checks and status codes are the things under test. */
 const prismaState: { client: unknown } = { client: makePrismaStub({}) };
 let currentUserId: string | null = 'creator-1';
 
-vi.mock('../../server/prisma.js', () => ({
+vi.mock('../prisma.js', () => ({
   createFreshPrismaClient: () => prismaState.client,
 }));
-vi.mock('../../server/authSession.js', () => ({
+vi.mock('../authSession.js', () => ({
   resolveBearerUserId: async () => currentUserId,
 }));
-vi.mock('../../server/rateLimit.js', () => ({
+vi.mock('../rateLimit.js', () => ({
   rateLimitAsync: async () => ({ ok: true }),
   getClientIp: () => '127.0.0.1',
 }));
-vi.mock('../../server/cors.js', () => ({ applyCors: () => {} }));
-vi.mock('../../server/optionalInsecureTls.js', () => ({
+vi.mock('../cors.js', () => ({ applyCors: () => {} }));
+vi.mock('../optionalInsecureTls.js', () => ({
   applyOptionalInsecureTlsFromEnv: () => {},
 }));
 
-const { default: handler } = await import('./index.js');
+const { default: handler } = await import('../../api/challenges/index.js');
 
 const ACTIVE_CHALLENGE = {
   id: 'ch-1',

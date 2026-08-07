@@ -180,6 +180,15 @@ model Activity {
   @@index([stravaActivityId])
 }
 
+/// Distributed rate-limit bucket. One row per (key, window-start), upserted atomically.
+model RateLimitBucket {
+  key      String   @id
+  count    Int      @default(0)
+  resetAt  DateTime
+
+  @@index([resetAt])
+}
+
 model Avatar {
   id          String   @id @default(cuid())
   name        String

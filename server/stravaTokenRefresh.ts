@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { decryptTokens, encryptTokens } from './stravaTokenCrypto.js';
 
 type StravaTokensShape = {
   access_token?: string;
@@ -13,14 +14,15 @@ type UserTokensRow = {
 };
 
 function parseTokens(raw: Prisma.JsonValue): StravaTokensShape | null {
-  const tokens: unknown = typeof raw === 'string' ? (JSON.parse(raw) as unknown) : raw;
-  if (!tokens || typeof tokens !== 'object') return null;
-  return tokens as StravaTokensShape;
+  const decrypted = decryptTokens(typeof raw === 'string' ? (JSON.parse(raw) as unknown) : raw);
+  if (!decrypted || typeof decrypted !== 'object') return null;
+  return decrypted as StravaTokensShape;
 }
 
 /**
  * Return a valid Strava access token for a user row, refreshing when expired.
- * Persists new tokens on the User row.
+ * Persists new tokens on the User row, transparently encrypting them at rest
+ * when `STRAVA_TOKEN_ENCRYPTION_KEY` is configured.
  */
 export async function getValidStravaAccessToken(
   db: PrismaClient | Pick<PrismaClient, 'user'>,
@@ -53,12 +55,12 @@ export async function getValidStravaAccessToken(
   }
 
   const data = (await tokenResponse.json()) as StravaTokensShape;
-  const newTokens: Prisma.InputJsonValue = {
+  const newTokens = encryptTokens({
     access_token: data.access_token,
     refresh_token: data.refresh_token,
     expires_at: data.expires_at,
     expires_in: data.expires_in,
-  };
+  }) as Prisma.InputJsonValue;
 
   await db.user.update({
     where: { id: userRow.id },

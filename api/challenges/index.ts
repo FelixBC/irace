@@ -7,6 +7,7 @@ import { applyOptionalInsecureTlsFromEnv } from '../../server/optionalInsecureTl
 import { getQueryString } from '../../server/vercelQuery.js';
 import { resolveBearerUserId } from '../../server/authSession.js';
 import { applyCors } from '../../server/cors.js';
+import { rateLimitAsync, getClientIp } from '../../server/rateLimit.js';
 
 const log = createLogger('challenges');
 
@@ -19,6 +20,60 @@ const SPORT_ENUM = new Set<string>([
   'YOGA',
   'WEIGHT_TRAINING',
 ]);
+
+const CHALLENGE_TYPE_SET = new Set(['DISTANCE', 'TIME', 'FREQUENCY']);
+const CHALLENGE_STATUS_SET = new Set(['ACTIVE', 'COMPLETED', 'CANCELLED', 'DRAFT']);
+
+const DEMO_INVITE_CODE = 'DEMO123';
+const DEMO_CHALLENGE_ID = 'demo-challenge';
+
+function demoChallengePayload() {
+  return {
+    id: DEMO_CHALLENGE_ID,
+    name: 'Demo Challenge',
+    description: 'A demo fitness challenge with running and cycling',
+    sports: ['RUNNING', 'CYCLING'],
+    challengeType: 'DISTANCE',
+    goal: 50,
+    goalUnit: 'km',
+    sportGoals: { RUNNING: 30, CYCLING: 20 },
+    duration: '30 days',
+    startDate: new Date().toISOString(),
+    endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    isPublic: true,
+    inviteCode: DEMO_INVITE_CODE,
+    maxParticipants: 10,
+    status: 'ACTIVE',
+    creatorId: 'demo-user',
+    createdAt: new Date().toISOString(),
+    participants: [
+      {
+        user: { id: 'demo-1', name: 'Alex', image: null, stravaId: null },
+        distance: 25,
+        percentage: 0,
+        dailyProgress: [],
+        joinedAt: new Date().toISOString(),
+        progress: { RUNNING: 15, CYCLING: 10 },
+        lastActivityDate: null,
+        finishedAt: null,
+        finishPosition: null,
+        finalDistance: null,
+      },
+      {
+        user: { id: 'demo-2', name: 'Jordan', image: null, stravaId: null },
+        distance: 35,
+        percentage: 0,
+        dailyProgress: [],
+        joinedAt: new Date().toISOString(),
+        progress: { RUNNING: 20, CYCLING: 15 },
+        lastActivityDate: null,
+        finishedAt: null,
+        finishPosition: null,
+        finalDistance: null,
+      },
+    ],
+  };
+}
 
 function prismaSportsFromInput(raw: unknown): Sport[] {
   const base =
@@ -37,22 +92,50 @@ type JoinBody = {
 };
 
 type CreateChallengeBody = {
-  name?: string;
-  description?: string;
+  name?: unknown;
+  description?: unknown;
   sports?: unknown;
-  challengeType?: string;
-  goal?: number;
-  goalUnit?: string;
-  sportGoals?: Record<string, number>;
-  duration?: string;
-  startDate?: string;
-  endDate?: string;
-  isPublic?: boolean;
-  inviteCode?: string;
-  maxParticipants?: number;
-  status?: string;
-  creatorParticipantSharingAck?: boolean;
+  challengeType?: unknown;
+  goal?: unknown;
+  goalUnit?: unknown;
+  sportGoals?: unknown;
+  duration?: unknown;
+  startDate?: unknown;
+  endDate?: unknown;
+  isPublic?: unknown;
+  inviteCode?: unknown;
+  maxParticipants?: unknown;
+  status?: unknown;
+  creatorParticipantSharingAck?: unknown;
 };
+
+function asString(v: unknown, fallback = ''): string {
+  return typeof v === 'string' ? v : fallback;
+}
+
+function asNumber(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+function asBoolean(v: unknown, fallback: boolean): boolean {
+  return typeof v === 'boolean' ? v : fallback;
+}
+
+function clampInt(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
+  return Math.max(min, Math.min(max, Math.round(v)));
+}
+
+function parseSportGoals(v: unknown): Record<string, number> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, raw] of Object.entries(v as Record<string, unknown>)) {
+    if (SPORT_ENUM.has(String(k).toUpperCase()) && typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+      out[String(k).toUpperCase()] = raw;
+    }
+  }
+  return out;
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   applyOptionalInsecureTlsFromEnv();
@@ -106,11 +189,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ ok: true });
       } catch (dbError) {
         log.error('delete challenge failed', dbError);
-        const message = dbError instanceof Error ? dbError.message : 'Unknown error';
-        return res.status(500).json({
-          error: 'Failed to delete challenge',
-          details: message,
-        });
+        return res.status(500).json({ error: 'Failed to delete challenge' });
       } finally {
         await prisma.$disconnect().catch((e) => {
           log.warn('prisma disconnect failed', e?.message ?? e);
@@ -119,15 +198,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'POST' && getQueryString(req, 'action') === 'join') {
+      const ip = getClientIp(req);
+      const rl = await rateLimitAsync(`join:${ip}`, { limit: 30, windowMs: 60_000 });
+      if (!rl.ok) return res.status(429).json({ error: 'Too many requests' });
+
       const body = (req.body ?? {}) as JoinBody;
-      const { challengeId, challengeDataConsentAccepted, challengeDataConsentVersion } = body;
+      const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
+      const consentAccepted = body.challengeDataConsentAccepted === true;
+      const consentVersion = typeof body.challengeDataConsentVersion === 'string' ? body.challengeDataConsentVersion : '';
 
       if (!challengeId) {
         log.warn('join rejected: missing challengeId');
         return res.status(400).json({ error: 'Challenge ID is required' });
       }
 
-      if (!challengeDataConsentAccepted || challengeDataConsentVersion !== '1') {
+      if (!consentAccepted || consentVersion !== '1') {
         return res.status(400).json({
           error:
             'You must agree that aggregated challenge stats may be shown to other participants in this challenge.',
@@ -182,19 +267,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(400).json({ error: 'User is already participating in this challenge' });
         }
 
-        const participationId = `participation_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-        await prisma.participation.create({
+        const created = await prisma.participation.create({
           data: {
-            id: participationId,
             userId,
             challengeId,
             status: 'ACTIVE',
             progress: {},
             currentDistance: 0,
             challengeDataConsentAt: new Date(),
-            challengeDataConsentVersion: challengeDataConsentVersion || '1',
+            challengeDataConsentVersion: consentVersion || '1',
           },
+          select: { id: true },
         });
 
         log.info('user joined challenge', { challengeId, userId });
@@ -202,15 +285,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         res.status(201).json({
           success: true,
           message: 'Successfully joined challenge',
-          participationId,
+          participationId: created.id,
         });
       } catch (dbError) {
         log.error('join database error', dbError);
-        const message = dbError instanceof Error ? dbError.message : 'Unknown error';
-        return res.status(500).json({
-          error: 'Failed to join challenge',
-          details: message,
-        });
+        return res.status(500).json({ error: 'Failed to join challenge' });
       } finally {
         await prisma.$disconnect().catch((e) => {
           log.warn('prisma disconnect failed', e?.message ?? e);
@@ -221,67 +300,104 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'POST') {
-      const challengeData = (req.body ?? {}) as CreateChallengeBody;
-      log.debug('create challenge', { name: challengeData?.name });
+      const ip = getClientIp(req);
+      const rl = await rateLimitAsync(`createChallenge:${ip}`, { limit: 20, windowMs: 60_000 });
+      if (!rl.ok) return res.status(429).json({ error: 'Too many requests' });
 
-      if (!challengeData.creatorParticipantSharingAck) {
+      const challengeData = (req.body ?? {}) as CreateChallengeBody;
+
+      if (challengeData.creatorParticipantSharingAck !== true) {
         return res.status(400).json({
           error:
             "You must acknowledge that participants in this challenge will see each other's challenge progress (aggregated stats for this challenge only).",
         });
       }
 
-      if (!challengeData.startDate || !challengeData.endDate) {
+      const startRaw = asString(challengeData.startDate);
+      const endRaw = asString(challengeData.endDate);
+      if (!startRaw || !endRaw) {
         return res.status(400).json({ error: 'startDate and endDate are required' });
       }
 
-      const startDate = new Date(challengeData.startDate);
-      const endDate = new Date(challengeData.endDate);
+      const startDate = new Date(startRaw);
+      const endDate = new Date(endRaw);
+      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+        return res.status(400).json({ error: 'startDate and endDate must be valid ISO dates' });
+      }
+      if (endDate <= startDate) {
+        return res.status(400).json({ error: 'endDate must be after startDate' });
+      }
+      /* Cap duration to ~1 year so a single user can't pin an indefinite challenge to the index. */
+      const maxDurationMs = 366 * 24 * 60 * 60 * 1000;
+      if (endDate.getTime() - startDate.getTime() > maxDurationMs) {
+        return res.status(400).json({ error: 'Challenge duration must be 1 year or less' });
+      }
+
+      const name = asString(challengeData.name).trim();
+      if (!name || name.length > 80) {
+        return res.status(400).json({ error: 'name must be 1–80 characters' });
+      }
+      const description = asString(challengeData.description).trim().slice(0, 500);
+
+      const challengeType = (() => {
+        const t = String(asString(challengeData.challengeType, 'DISTANCE')).toUpperCase();
+        return CHALLENGE_TYPE_SET.has(t) ? (t as 'DISTANCE' | 'TIME' | 'FREQUENCY') : 'DISTANCE';
+      })();
+      const status = (() => {
+        const t = String(asString(challengeData.status, 'ACTIVE')).toUpperCase();
+        return CHALLENGE_STATUS_SET.has(t) ? (t as 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'DRAFT') : 'ACTIVE';
+      })();
+      const goal = (() => {
+        const g = asNumber(challengeData.goal, 50);
+        return g > 0 && g <= 100_000 ? g : 50;
+      })();
+      const goalUnit = asString(challengeData.goalUnit, 'km').slice(0, 20) || 'km';
+      const duration = asString(challengeData.duration, '30 days').slice(0, 40);
+      const isPublic = asBoolean(challengeData.isPublic, true);
+      const maxParticipants = clampInt(asNumber(challengeData.maxParticipants, 10), 2, 100);
+      const sportGoals = parseSportGoals(challengeData.sportGoals);
+      const sports = prismaSportsFromInput(challengeData.sports);
+
+      const inviteCodeRaw = asString(challengeData.inviteCode).trim();
+      const inviteCode = /^[A-Z0-9]{6,12}$/.test(inviteCodeRaw)
+        ? inviteCodeRaw
+        : Math.random().toString(36).substring(2, 8).toUpperCase();
 
       const prisma = createFreshPrismaClient();
 
       try {
-        log.debug('db connected (create)');
-
         const creatorId = await resolveBearerUserId(prisma, req);
         if (!creatorId) {
           return res.status(401).json({ error: 'Unauthorized' });
         }
 
-        const challengeId = `challenge_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-        const inviteCode =
-          challengeData.inviteCode || Math.random().toString(36).substring(2, 8).toUpperCase();
-        const sports = prismaSportsFromInput(challengeData.sports);
-        const creatorParticipationId = `participation_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-        await prisma.$transaction(async (tx) => {
-          await tx.challenge.create({
+        const created = await prisma.$transaction(async (tx) => {
+          const c = await tx.challenge.create({
             data: {
-              id: challengeId,
-              name: challengeData.name || 'Test Challenge',
-              description: challengeData.description || 'A test challenge',
+              name,
+              description: description || null,
               sports,
-              challengeType: (challengeData.challengeType || 'DISTANCE') as 'DISTANCE' | 'TIME' | 'FREQUENCY',
-              goal: challengeData.goal ?? 50,
-              goalUnit: challengeData.goalUnit || 'km',
-              sportGoals: challengeData.sportGoals ?? {},
-              duration: challengeData.duration || '30 days',
+              challengeType,
+              goal,
+              goalUnit,
+              sportGoals,
+              duration,
               startDate,
               endDate,
-              isPublic: challengeData.isPublic !== undefined ? challengeData.isPublic : true,
+              isPublic,
               inviteCode,
-              maxParticipants: challengeData.maxParticipants ?? 10,
-              status: (challengeData.status || 'ACTIVE') as 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'DRAFT',
+              maxParticipants,
+              status,
               creatorId,
               creatorParticipantSharingAckAt: new Date(),
             },
+            select: { id: true, inviteCode: true },
           });
 
           await tx.participation.create({
             data: {
-              id: creatorParticipationId,
               userId: creatorId,
-              challengeId,
+              challengeId: c.id,
               status: 'ACTIVE',
               progress: {},
               currentDistance: 0,
@@ -289,22 +405,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               challengeDataConsentVersion: '1',
             },
           });
+
+          return c;
         });
 
-        log.info('challenge created', { challengeId, inviteCode, creatorParticipationId });
+        log.info('challenge created', { challengeId: created.id });
         res.status(201).json({
           success: true,
           message: 'Challenge created successfully',
-          challengeId,
-          data: challengeData,
+          challengeId: created.id,
+          data: {
+            id: created.id,
+            name,
+            description: description || '',
+            sports,
+            challengeType,
+            goal,
+            goalUnit,
+            sportGoals,
+            duration,
+            startDate: startDate.toISOString(),
+            endDate: endDate.toISOString(),
+            isPublic,
+            inviteCode: created.inviteCode,
+            maxParticipants,
+            status,
+            creatorId,
+          },
         });
       } catch (dbError) {
         log.error('create challenge database error', dbError);
-        const message = dbError instanceof Error ? dbError.message : 'Unknown error';
-        res.status(500).json({
-          error: 'Failed to create challenge in database',
-          details: message,
-        });
+        res.status(500).json({ error: 'Failed to create challenge' });
       } finally {
         await prisma.$disconnect().catch((e) => {
           log.warn('prisma disconnect failed', e?.message ?? e);
@@ -318,75 +449,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const id = getQueryString(req, 'id');
 
       if (id) {
-        log.debug('get challenge by inviteCode', id);
-
-        if (id === 'demo-challenge') {
-          const demoChallenge = {
-            id: 'demo-challenge',
-            name: 'Demo Challenge',
-            description: 'A demo fitness challenge with running and cycling',
-            sports: ['RUNNING', 'CYCLING'],
-            challengeType: 'DISTANCE',
-            goal: 50,
-            goalUnit: 'km',
-            sportGoals: { RUNNING: 30, CYCLING: 20 },
-            duration: '30 days',
-            startDate: new Date().toISOString(),
-            endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-            isPublic: true,
-            inviteCode: 'DEMO123',
-            maxParticipants: 10,
-            status: 'ACTIVE',
-            creatorId: 'demo-user',
-            createdAt: new Date().toISOString(),
-            participants: [
-              {
-                user: {
-                  id: 'user_1',
-                  name: 'Felix Jose',
-                  image:
-                    'https://lh3.googleusercontent.com/a/ACg8ocJhdQhIn4JuOOaAD-FxXG-mV6dzX26BjE3b7HufzZWVq6C14R-zSA=s96-c',
-                  stravaId: null,
-                },
-                distance: 25,
-                percentage: 0,
-                dailyProgress: [],
-                joinedAt: new Date().toISOString(),
-                progress: { RUNNING: 15, CYCLING: 10 },
-                lastActivityDate: null,
-                finishedAt: null,
-                finishPosition: null,
-                finalDistance: null,
-              },
-              {
-                user: {
-                  id: 'user_2',
-                  name: 'Demo Runner 2',
-                  image: 'https://via.placeholder.com/32x32',
-                  stravaId: null,
-                },
-                distance: 35,
-                percentage: 0,
-                dailyProgress: [],
-                joinedAt: new Date().toISOString(),
-                progress: { RUNNING: 20, CYCLING: 15 },
-                lastActivityDate: null,
-                finishedAt: null,
-                finishPosition: null,
-                finalDistance: null,
-              },
-            ],
-          };
-          log.debug('demo challenge returned');
-          res.status(200).json(demoChallenge);
+        if (id === DEMO_CHALLENGE_ID || id === DEMO_INVITE_CODE) {
+          res.status(200).json(demoChallengePayload());
           return;
         }
 
         const prisma = createFreshPrismaClient();
 
         try {
-          log.debug('db connected (get by invite)');
-
           let challenge = await prisma.challenge.findFirst({
             where: { inviteCode: id },
             include: {
@@ -460,8 +530,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             finalDistance: row.finalDistance,
           }));
 
-          log.debug('participants loaded', participants.length);
-
           const challengeWithParticipants = {
             ...challengeRest,
             sports: normalizeSports(challenge.sports),
@@ -471,11 +539,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           res.status(200).json(challengeWithParticipants);
         } catch (dbError) {
           log.error('get challenge database error', dbError);
-          const message = dbError instanceof Error ? dbError.message : 'Unknown error';
-          res.status(500).json({
-            error: 'Failed to fetch challenge from database',
-            details: message,
-          });
+          res.status(500).json({ error: 'Failed to fetch challenge' });
         } finally {
           await prisma.$disconnect().catch((e) => {
             log.warn('prisma disconnect failed', e?.message ?? e);
@@ -488,11 +552,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const prisma = createFreshPrismaClient();
 
       try {
-        log.debug('db connected (list challenges)');
-
         const rows = await prisma.challenge.findMany({
           where: { isPublic: true },
           orderBy: { createdAt: 'desc' },
+          take: 100,
         });
 
         const challenges = rows.map((row) => ({
@@ -516,38 +579,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           participants: [],
         }));
 
-        const demoChallenge = {
-          id: 'demo-challenge',
-          name: 'Demo Challenge',
-          description: 'A demo fitness challenge',
-          sports: ['RUNNING', 'CYCLING'],
-          challengeType: 'DISTANCE',
-          goal: 50,
-          goalUnit: 'km',
-          sportGoals: { RUNNING: 30, CYCLING: 20 },
-          duration: '30 days',
-          startDate: new Date().toISOString(),
-          endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-          isPublic: true,
-          inviteCode: 'DEMO123',
-          maxParticipants: 10,
-          status: 'ACTIVE',
-          creatorId: 'demo-user',
-          createdAt: new Date().toISOString(),
-          participants: [],
-        };
-
-        const allChallenges = [demoChallenge, ...challenges];
-
-        log.debug('list challenges ok', challenges.length);
-        res.status(200).json(allChallenges);
+        res.status(200).json(challenges);
       } catch (dbError) {
         log.error('list challenges database error', dbError);
-        const message = dbError instanceof Error ? dbError.message : 'Unknown error';
-        res.status(500).json({
-          error: 'Failed to fetch challenges from database',
-          details: message,
-        });
+        res.status(500).json({ error: 'Failed to fetch challenges' });
       } finally {
         await prisma.$disconnect().catch((e) => {
           log.warn('prisma disconnect failed', e?.message ?? e);
@@ -560,10 +595,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
   } catch (error) {
     log.error('handler error', error);
-
-    res.status(500).json({
-      error: 'Challenges API error',
-      details: error instanceof Error ? error.message : 'Unknown error',
-    });
+    res.status(500).json({ error: 'Challenges API error' });
   }
 }

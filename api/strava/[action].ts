@@ -2,12 +2,15 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   handleStravaSync,
   handleStravaDisconnect,
-  handleStravaRefreshToken,
+  handleStravaRecentActivities,
 } from '../../server/stravaHandlers.js';
 import { getQueryString } from '../../server/vercelQuery.js';
 
 /**
- * /api/strava/:action — sync | disconnect | refresh-token (single fn for Vercel Hobby limits).
+ * /api/strava/:action — sync | disconnect | recent-activities (one fn for Vercel Hobby limits).
+ *
+ * Note: the client no longer holds Strava OAuth tokens. All Strava-side calls run
+ * on the server using stored tokens.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = getQueryString(req, 'action') ?? '';
@@ -18,8 +21,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === 'disconnect') {
     return handleStravaDisconnect(req, res);
   }
-  if (action === 'refresh-token') {
-    return handleStravaRefreshToken(req, res);
+  if (action === 'recent-activities') {
+    return handleStravaRecentActivities(req, res);
   }
 
   return res.status(404).json({ error: 'Unknown Strava action' });

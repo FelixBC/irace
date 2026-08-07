@@ -151,8 +151,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (error) {
     log.error('stats fetch failed', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return sendJsonError(res, 500, 'Failed to fetch stats', message);
+    return sendJsonError(res, 500, 'Failed to fetch stats');
   } finally {
     await prisma.$disconnect().catch(() => {});
   }

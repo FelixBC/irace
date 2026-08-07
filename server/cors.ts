@@ -20,22 +20,26 @@ function allowedOriginsList(): string[] {
 }
 
 /**
- * Sets `Access-Control-Allow-Origin` from an allowlist (`ALLOWED_ORIGINS` or `FRONTEND_URL`).
- * Falls back to `*` when nothing is configured (local dev); logs a warning in production.
+ * Set `Access-Control-Allow-Origin` from an allowlist (`ALLOWED_ORIGINS` or `FRONTEND_URL`).
+ *
+ * In production, an unconfigured allowlist is fail-closed: no ACAO is set, so
+ * browsers reject the cross-origin response and the misconfiguration is loud.
+ * In dev, localhost is added by default for convenience.
  */
 export function applyCors(req: VercelRequest, res: VercelResponse): void {
   const allowed = allowedOriginsList();
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
 
+  res.setHeader('Vary', 'Origin');
+
   if (allowed.length === 0) {
     if (process.env.NODE_ENV === 'production') {
-      log.warn('No ALLOWED_ORIGINS or FRONTEND_URL — using wildcard CORS');
+      log.error('No ALLOWED_ORIGINS or FRONTEND_URL configured — refusing to set ACAO');
+      return;
     }
     res.setHeader('Access-Control-Allow-Origin', '*');
     return;
   }
-
-  res.setHeader('Vary', 'Origin');
 
   if (origin && allowed.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);

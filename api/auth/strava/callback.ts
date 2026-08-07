@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { Prisma } from '@prisma/client';
 import { createLogger } from '../../../server/logger.js';
 import { createFreshPrismaClient } from '../../../server/prisma.js';
 import { applyOptionalInsecureTlsFromEnv } from '../../../server/optionalInsecureTls.js';
@@ -9,6 +10,8 @@ import {
   hashOpaqueToken,
   randomTokenUrlSafe,
 } from '../../../server/authTokens.js';
+import { sanitizeReturnPath } from '../../../server/safePath.js';
+import { encryptTokens } from '../../../server/stravaTokenCrypto.js';
 
 const log = createLogger('stravaCallback');
 
@@ -33,6 +36,13 @@ type StravaAthleteJson = {
   profile?: string;
 };
 
+function sendRedirectNoCache(res: VercelResponse, location: string) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.redirect(302, location);
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   log.debug('OAuth callback', req.method);
 
@@ -41,12 +51,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  const frontendUrl = getFrontendBaseUrl();
+  const returnPath = sanitizeReturnPath(getQueryString(req, 'state')) ?? '/';
+
   try {
     const code = getQueryString(req, 'code');
 
     if (!code) {
       log.warn('missing authorization code');
-      return res.status(400).json({ error: 'Authorization code is required' });
+      return sendRedirectNoCache(res, `${frontendUrl}/?oauth_error=missing_code`);
     }
 
     log.debug('exchanging code for tokens');
@@ -65,9 +78,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     if (!tokenResponse.ok) {
-      const errorText = await tokenResponse.text();
-      log.warn('token exchange failed', tokenResponse.status, errorText.slice(0, 200));
-      return res.status(400).json({ error: 'Token exchange failed' });
+      log.warn('token exchange failed', tokenResponse.status);
+      return sendRedirectNoCache(res, `${frontendUrl}/?oauth_error=token_exchange`);
     }
 
     const tokens = (await tokenResponse.json()) as {
@@ -87,7 +99,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (!athleteResponse.ok) {
       log.warn('athlete fetch failed', athleteResponse.status);
-      return res.status(400).json({ error: 'Failed to fetch athlete info' });
+      return sendRedirectNoCache(res, `${frontendUrl}/?oauth_error=athlete_fetch`);
     }
 
     const athlete = (await athleteResponse.json()) as StravaAthleteJson;
@@ -100,31 +112,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       log.debug('db connected');
 
-      const userId = `user_${athlete.id}`;
-      log.debug('upsert user', userId);
-
       const first = athlete.firstname ?? '';
       const last = athlete.lastname ?? '';
-      const tokenJson = {
+      const tokenJson = encryptTokens({
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,
         expires_at: tokens.expires_at,
         expires_in: tokens.expires_in,
-      };
+      }) as Prisma.InputJsonValue;
 
       const user = await prisma.user.upsert({
         where: { stravaId: String(athlete.id) },
         create: {
-          id: userId,
           name: `${first} ${last}`.trim() || 'Strava User',
-          email: `strava_${athlete.id}@example.com`,
-          image: athlete.profile || 'https://via.placeholder.com/150',
+          image: athlete.profile || null,
           stravaId: String(athlete.id),
           stravaTokens: tokenJson,
         },
         update: {
           name: `${first} ${last}`.trim() || 'Strava User',
-          image: athlete.profile || 'https://via.placeholder.com/150',
+          image: athlete.profile || null,
           stravaTokens: tokenJson,
         },
       });
@@ -150,32 +157,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
 
       log.debug('session created');
-      log.debug('db disconnected');
 
-      const frontendUrl = getFrontendBaseUrl();
-
-      const state = getQueryString(req, 'state');
+      /**
+       * Carry the exchange token in the URL fragment so it isn't sent to
+       * servers/proxies, doesn't end up in referer headers, and isn't logged
+       * by reverse proxies. The SPA reads it from `window.location.hash`.
+       */
       const encExchange = encodeURIComponent(exchangePlain);
-      let redirectUrl: string;
-
-      if (state) {
-        const returnTo = decodeURIComponent(state);
-        const joiner = returnTo.includes('?') ? '&' : '?';
-        redirectUrl = `${frontendUrl}${returnTo}${joiner}exchange=${encExchange}`;
-        log.debug('redirect with state', returnTo);
-      } else {
-        redirectUrl = `${frontendUrl}?exchange=${encExchange}`;
-        log.debug('redirect home');
-      }
-
-      res.redirect(302, redirectUrl);
+      const redirectUrl = `${frontendUrl}${returnPath}#exchange=${encExchange}`;
+      return sendRedirectNoCache(res, redirectUrl);
     } catch (dbError) {
       log.error('database error', dbError);
-      const message = dbError instanceof Error ? dbError.message : 'Unknown error';
-      return res.status(500).json({
-        error: 'Failed to create user/session',
-        details: message,
-      });
+      return sendRedirectNoCache(res, `${frontendUrl}/?oauth_error=server`);
     } finally {
       await prisma.$disconnect().catch((e) => {
         log.warn('prisma disconnect failed', e?.message ?? e);
@@ -183,10 +176,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   } catch (error) {
     log.error('OAuth callback failed', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return res.status(500).json({
-      error: 'OAuth callback failed',
-      details: message,
-    });
+    return sendRedirectNoCache(res, `${frontendUrl}/?oauth_error=server`);
   }
 }

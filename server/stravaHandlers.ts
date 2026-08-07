@@ -9,6 +9,9 @@ import { createLogger } from './logger.js';
 import { mapStravaActivityTypeToSport } from '../shared/stravaSportType.js';
 import { resolveBearerUserId } from './authSession.js';
 import { applyCors } from './cors.js';
+import { fetchRecentSanitizedActivities } from './stravaActivities.js';
+import { rateLimitAsync, getClientIp } from './rateLimit.js';
+import { decryptTokens } from './stravaTokenCrypto.js';
 
 const log = createLogger('stravaSync');
 
@@ -27,19 +30,24 @@ function activitySportKey(activity: StravaActivitySummary): string | undefined {
 
 type SyncBody = {
   challengeId?: string;
+  /** Unix seconds. Strava activities older than this are fetched next. Omit on the first call. */
+  cursor?: number;
+  /** Max activities per batch (server clamps to [1, 50]). */
+  pageSize?: number;
 };
 
-function jsonAccessToken(tokens: unknown): string | undefined {
-  if (tokens && typeof tokens === 'object' && 'access_token' in tokens) {
-    const t = (tokens as { access_token?: unknown }).access_token;
-    return typeof t === 'string' ? t : undefined;
-  }
-  return undefined;
-}
+const DEFAULT_PAGE_SIZE = 30;
+const MAX_PAGE_SIZE = 50;
 
-function jsonRefreshToken(tokens: unknown): string | undefined {
-  if (tokens && typeof tokens === 'object' && 'refresh_token' in tokens) {
-    const t = (tokens as { refresh_token?: unknown }).refresh_token;
+function jsonAccessToken(tokens: unknown): string | undefined {
+  let plain: unknown;
+  try {
+    plain = decryptTokens(tokens);
+  } catch {
+    return undefined;
+  }
+  if (plain && typeof plain === 'object' && 'access_token' in plain) {
+    const t = (plain as { access_token?: unknown }).access_token;
     return typeof t === 'string' ? t : undefined;
   }
   return undefined;
@@ -54,16 +62,29 @@ export async function handleStravaSync(req: VercelRequest, res: VercelResponse) 
     return res.status(200).end();
   }
 
-  log.debug('request', req.method, (req.body as SyncBody | undefined)?.challengeId);
+  log.debug('request', req.method);
 
   if (req.method !== 'POST') {
     log.warn('method not allowed', req.method);
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  const ip = getClientIp(req);
+  const rl = await rateLimitAsync(`stravaSync:${ip}`, { limit: 30, windowMs: 60_000 });
+  if (!rl.ok) {
+    return res.status(429).json({ error: 'Too many requests' });
+  }
+
   try {
     const body = (req.body ?? {}) as SyncBody;
-    const { challengeId } = body;
+    const challengeId = typeof body.challengeId === 'string' ? body.challengeId : undefined;
+    const requestedPageSize = typeof body.pageSize === 'number' && Number.isFinite(body.pageSize)
+      ? Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(body.pageSize)))
+      : DEFAULT_PAGE_SIZE;
+    const cursorBefore =
+      typeof body.cursor === 'number' && Number.isFinite(body.cursor) && body.cursor > 0
+        ? Math.floor(body.cursor)
+        : undefined;
 
     applyOptionalInsecureTlsFromEnv();
 
@@ -115,23 +136,47 @@ export async function handleStravaSync(req: VercelRequest, res: VercelResponse) 
             status: true,
           },
         });
+        if (!challenge) {
+          return res.status(404).json({ error: 'Challenge not found' });
+        }
+        const participation = await prisma.participation.findUnique({
+          where: { userId_challengeId: { userId, challengeId } },
+          select: { id: true },
+        });
+        if (!participation) {
+          return res.status(403).json({ error: 'Not a participant in this challenge' });
+        }
       }
 
-      log.debug('fetching Strava activities');
-      const activitiesResponse = await fetch('https://www.strava.com/api/v3/athlete/activities?per_page=200', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
+      log.debug('fetching Strava activities batch', { cursorBefore, pageSize: requestedPageSize });
+      const fetchParams = new URLSearchParams({ per_page: String(requestedPageSize) });
+      if (cursorBefore) fetchParams.set('before', String(cursorBefore));
+      /* If we're scoped to a challenge, never look further back than its start date. */
+      if (challenge) {
+        const challengeAfterSec = Math.floor(new Date(challenge.startDate).getTime() / 1000);
+        fetchParams.set('after', String(challengeAfterSec));
+      }
+      const activitiesResponse = await fetch(
+        `https://www.strava.com/api/v3/athlete/activities?${fetchParams.toString()}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
 
       if (!activitiesResponse.ok) {
-        const errorData = await activitiesResponse.json();
-        log.error('Strava activities fetch failed', errorData);
-        return res.status(500).json({ error: 'Failed to fetch Strava activities', details: errorData });
+        log.error('Strava activities fetch failed', activitiesResponse.status);
+        return res.status(502).json({ error: 'Failed to fetch Strava activities' });
       }
 
       const activities = (await activitiesResponse.json()) as StravaActivitySummary[];
       log.debug('activities fetched', activities.length);
+
+      /* Strava returns newest-first; nextCursor = oldest activity in this batch. */
+      let nextCursor: number | undefined;
+      const done = activities.length < requestedPageSize;
+      if (!done && activities.length > 0) {
+        const oldest = activities[activities.length - 1];
+        const oldestSec = Math.floor(new Date(oldest.start_date).getTime() / 1000);
+        nextCursor = oldestSec;
+      }
 
       let relevantActivities = activities;
       if (challenge) {
@@ -161,7 +206,6 @@ export async function handleStravaSync(req: VercelRequest, res: VercelResponse) 
           });
 
           if (existing) {
-            log.debug('activity already synced, skip', activity.id);
             continue;
           }
 
@@ -169,11 +213,8 @@ export async function handleStravaSync(req: VercelRequest, res: VercelResponse) 
           const distance = activity.distance / 1000;
           const duration = activity.moving_time;
 
-          const activityId = `activity_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
           await prisma.activity.create({
             data: {
-              id: activityId,
               stravaActivityId: String(activity.id),
               userId,
               challengeId: challengeId || null,
@@ -213,22 +254,27 @@ export async function handleStravaSync(req: VercelRequest, res: VercelResponse) 
         });
       }
 
-      log.info('sync complete', { syncedCount, totalDistanceKm: totalDistance.toFixed(2) });
+      log.info('sync batch complete', {
+        syncedCount,
+        totalDistanceKm: totalDistance.toFixed(2),
+        done,
+        nextCursor,
+      });
 
       return res.status(200).json({
         success: true,
-        message: 'Strava activities synced successfully',
+        message: done
+          ? 'Strava activities synced successfully'
+          : 'Strava activities batch synced — more pages remain',
         syncedCount,
         totalDistance,
         activities: relevantActivities.length,
+        done,
+        nextCursor,
       });
     } catch (dbError) {
       log.error('database error', dbError);
-      const message = dbError instanceof Error ? dbError.message : 'Unknown error';
-      return res.status(500).json({
-        error: 'Failed to sync Strava activities',
-        details: message,
-      });
+      return res.status(500).json({ error: 'Failed to sync Strava activities' });
     } finally {
       await prisma.$disconnect().catch((e) => {
         log.warn('prisma disconnect failed', e?.message ?? e);
@@ -236,11 +282,7 @@ export async function handleStravaSync(req: VercelRequest, res: VercelResponse) 
     }
   } catch (error) {
     log.error('sync handler error', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return res.status(500).json({
-      error: 'Strava sync failed',
-      details: message,
-    });
+    return res.status(500).json({ error: 'Strava sync failed' });
   }
 }
 
@@ -286,8 +328,7 @@ export async function handleStravaDisconnect(req: VercelRequest, res: VercelResp
         body: new URLSearchParams({ access_token: accessToken }),
       });
       if (!deauthRes.ok) {
-        const text = await deauthRes.text();
-        logDisconnect.warn('Strava deauthorize non-OK', deauthRes.status, text.slice(0, 200));
+        logDisconnect.warn('Strava deauthorize non-OK', deauthRes.status);
       }
     }
 
@@ -306,85 +347,70 @@ export async function handleStravaDisconnect(req: VercelRequest, res: VercelResp
   }
 }
 
-const logRefresh = createLogger('stravaRefresh');
+const logRecent = createLogger('stravaRecentActivities');
 
-export async function handleStravaRefreshToken(req: VercelRequest, res: VercelResponse) {
+/**
+ * GET /api/strava/recent-activities — Server-side proxy for the logged-in user's
+ * recent Strava activities. Strava tokens never leave the server.
+ */
+export async function handleStravaRecentActivities(req: VercelRequest, res: VercelResponse) {
   applyCors(req, res);
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  if (req.method !== 'POST') {
+  if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized' });
+  const ip = getClientIp(req);
+  const rl = await rateLimitAsync(`stravaRecent:${ip}`, { limit: 60, windowMs: 60_000 });
+  if (!rl.ok) {
+    return res.status(429).json({ error: 'Too many requests' });
   }
 
   const prisma = createFreshPrismaClient();
-
   try {
     const userId = await resolveBearerUserId(prisma, req);
-    if (!userId) {
-      return res.status(401).json({ error: 'Invalid or expired session' });
-    }
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
+      select: { id: true, name: true, image: true, stravaId: true, stravaTokens: true },
     });
-
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid or expired session' });
-    }
-    const tokens = user.stravaTokens;
-    if (!tokens || typeof tokens !== 'object' || !jsonRefreshToken(tokens)) {
-      return res.status(400).json({ error: 'No refresh token stored' });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user.stravaTokens) {
+      return res.status(400).json({ error: 'User not connected to Strava' });
     }
 
-    const tokenResponse = await fetch('https://www.strava.com/oauth/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: process.env.STRAVA_CLIENT_ID ?? '',
-        client_secret: process.env.STRAVA_CLIENT_SECRET ?? '',
-        grant_type: 'refresh_token',
-        refresh_token: jsonRefreshToken(tokens)!,
-      }),
+    applyOptionalInsecureTlsFromEnv();
+
+    const sinceDaysRaw = Array.isArray(req.query.sinceDays) ? req.query.sinceDays[0] : req.query.sinceDays;
+    const sinceDaysNum = typeof sinceDaysRaw === 'string' ? Number(sinceDaysRaw) : NaN;
+    const sinceDays = Number.isFinite(sinceDaysNum) ? Math.max(1, Math.min(30, sinceDaysNum)) : 2;
+
+    const activities = await fetchRecentSanitizedActivities(
+      prisma,
+      { id: user.id, stravaTokens: user.stravaTokens },
+      { sinceDays }
+    );
+
+    return res.status(200).json({
+      user: {
+        id: user.id,
+        name: user.name,
+        image: user.image,
+        stravaId: user.stravaId,
+      },
+      activities,
+      lastSync: new Date().toISOString(),
     });
-
-    if (!tokenResponse.ok) {
-      const text = await tokenResponse.text();
-      logRefresh.error('token refresh failed', tokenResponse.status, text.slice(0, 200));
-      return res.status(502).json({ error: 'Strava token refresh failed' });
-    }
-
-    const data = (await tokenResponse.json()) as {
-      access_token: string;
-      refresh_token: string;
-      expires_at: number;
-      expires_in: number;
-    };
-    const newTokens = {
-      access_token: data.access_token,
-      refresh_token: data.refresh_token,
-      expires_at: data.expires_at,
-      expires_in: data.expires_in,
-    };
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { stravaTokens: newTokens },
-    });
-
-    return res.status(200).json({ stravaTokens: newTokens });
   } catch (err) {
-    logRefresh.error('refresh handler error', err);
-    return res.status(500).json({ error: 'Server error' });
+    logRecent.error('recent activities error', err);
+    return res.status(502).json({ error: 'Failed to load Strava activities' });
   } finally {
     await prisma.$disconnect().catch(() => {});
   }

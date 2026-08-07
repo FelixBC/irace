@@ -50,18 +50,33 @@ type WebhookPayload = {
   updates?: Record<string, string>;
 };
 
+const ALLOWED_OBJECT_TYPES = new Set(['activity', 'athlete']);
+const ALLOWED_ASPECT_TYPES = new Set(['create', 'update', 'delete']);
+
+function isValidStravaIdLike(v: unknown): v is number | string {
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 && v < Number.MAX_SAFE_INTEGER;
+  if (typeof v === 'string') return /^[0-9]{1,20}$/.test(v);
+  return false;
+}
+
 /**
  * Process a Strava webhook POST body (see https://developers.strava.com/docs/webhooks/).
+ * Unauthenticated by spec; we mitigate via strict payload shape + only act on payloads
+ * whose `owner_id` already maps to a known local user.
  */
 export async function processStravaWebhookEvent(payload: unknown): Promise<void> {
-  if (!payload || typeof payload !== 'object') return;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+
+  const p = payload as WebhookPayload;
+  if (typeof p.object_type !== 'string' || !ALLOWED_OBJECT_TYPES.has(p.object_type)) return;
+  if (typeof p.aspect_type !== 'string' || !ALLOWED_ASPECT_TYPES.has(p.aspect_type)) return;
+  if (!isValidStravaIdLike(p.object_id) || !isValidStravaIdLike(p.owner_id)) return;
 
   applyOptionalInsecureTlsFromEnv();
 
   const prisma = createFreshPrismaClient();
 
   try {
-    const p = payload as WebhookPayload;
     const objectType = p.object_type;
     const aspectType = p.aspect_type;
     const objectId = p.object_id;

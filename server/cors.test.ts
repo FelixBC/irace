@@ -33,7 +33,7 @@ describe('applyCors', () => {
     return r as VercelResponse & { _headers: Record<string, string> };
   }
 
-  it('uses wildcard when no allowlist is configured in production', () => {
+  it('fails closed (no ACAO) when no allowlist is configured in production', () => {
     process.env.NODE_ENV = 'production';
     delete process.env.FRONTEND_URL;
     delete process.env.ALLOWED_ORIGINS;
@@ -41,7 +41,19 @@ describe('applyCors', () => {
     const res = resWithHeaders();
     applyCors(req('https://example.com'), res);
 
-    expect(res._headers['Access-Control-Allow-Origin']).toBe('*');
+    expect(res._headers['Access-Control-Allow-Origin']).toBeUndefined();
+    expect(res._headers.Vary).toBe('Origin');
+  });
+
+  it('uses dev defaults outside production when nothing is configured', () => {
+    process.env.NODE_ENV = 'test';
+    delete process.env.FRONTEND_URL;
+    delete process.env.ALLOWED_ORIGINS;
+
+    const res = resWithHeaders();
+    applyCors(req('http://localhost:5173'), res);
+
+    expect(res._headers['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
   });
 
   it('reflects Origin when it matches FRONTEND_URL (non-production merges dev defaults)', () => {

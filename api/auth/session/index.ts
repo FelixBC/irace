@@ -71,28 +71,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         email: u.email,
         image: u.image,
         stravaId: u.stravaId,
-        stravaTokens: u.stravaTokens,
+        hasStravaLink: u.stravaTokens != null,
       },
-      stravaTokens: u.stravaTokens,
     });
   } catch (error) {
     log.error('session validation error', error);
-
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    if (message.includes('connect')) {
-      res.status(500).json({
-        error: 'Session validation failed',
-        details: 'Database connection issue. Please try again.',
-        fallback: true,
-      });
-      return;
-    }
-
-    res.status(500).json({
-      error: 'Session validation failed',
-      details: message,
-      fallback: true,
-    });
+    res.status(500).json({ error: 'Session validation failed' });
   } finally {
     await prisma.$disconnect().catch(() => {});
   }

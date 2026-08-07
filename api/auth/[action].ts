@@ -9,8 +9,15 @@ import { createLogger } from '../../server/logger.js';
 import { createFreshPrismaClient } from '../../server/prisma.js';
 import { applyOptionalInsecureTlsFromEnv } from '../../server/optionalInsecureTls.js';
 import { applyCors } from '../../server/cors.js';
-import { hashOpaqueToken, signAccessToken, ACCESS_TOKEN_TTL_SEC } from '../../server/authTokens.js';
+import {
+  hashOpaqueToken,
+  signAccessToken,
+  randomTokenUrlSafe,
+  ACCESS_TOKEN_TTL_SEC,
+  REFRESH_TOKEN_TTL_MS,
+} from '../../server/authTokens.js';
 import { parseVercelPostJsonObject } from '../../server/parseVercelPostJson.js';
+import { rateLimitAsync, getClientIp } from '../../server/rateLimit.js';
 
 const logExchange = createLogger('authExchange');
 const logRefresh = createLogger('authRefresh');
@@ -30,7 +37,6 @@ type ExchangeSessionRow = {
   };
 };
 
-/** Row shape after `prisma generate` matches `schema.prisma` Session; explicit so TS stays correct if editor lags. */
 type SessionRefreshRow = { id: string; userId: string; refreshExpiresAt: Date };
 
 function getAction(req: VercelRequest): string | null {
@@ -40,7 +46,24 @@ function getAction(req: VercelRequest): string | null {
   return null;
 }
 
+function sanitizeUser(u: ExchangeSessionRow['user']) {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    image: u.image,
+    stravaId: u.stravaId,
+    hasStravaLink: u.stravaTokens != null,
+  };
+}
+
 async function handleExchange(req: VercelRequest, res: VercelResponse) {
+  const ip = getClientIp(req);
+  const rl = await rateLimitAsync(`exchange:${ip}`, { limit: 20, windowMs: 60_000 });
+  if (!rl.ok) {
+    return res.status(429).json({ error: 'Too many requests' });
+  }
+
   const parsed = parseVercelPostJsonObject<{ exchangeCode?: string }>(
     req,
     'authExchange',
@@ -62,7 +85,6 @@ async function handleExchange(req: VercelRequest, res: VercelResponse) {
 
   try {
     const session = (await prisma.session.findUnique({
-      // `as unknown as …`: supports strict TS when editor Prisma types lag `schema.prisma`.
       where: { exchangeTokenHash: exchangeHash } as unknown as Prisma.SessionWhereUniqueInput,
       include: { user: true },
     })) as ExchangeSessionRow | null;
@@ -101,15 +123,7 @@ async function handleExchange(req: VercelRequest, res: VercelResponse) {
       accessToken,
       refreshToken: refreshPlain,
       expiresIn: ACCESS_TOKEN_TTL_SEC,
-      user: {
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        image: u.image,
-        stravaId: u.stravaId,
-        stravaTokens: u.stravaTokens,
-      },
-      stravaTokens: u.stravaTokens,
+      user: sanitizeUser(u),
     });
   } catch (e) {
     logExchange.error('exchange failed', e);
@@ -122,6 +136,12 @@ async function handleExchange(req: VercelRequest, res: VercelResponse) {
 }
 
 async function handleRefresh(req: VercelRequest, res: VercelResponse) {
+  const ip = getClientIp(req);
+  const rl = await rateLimitAsync(`refresh:${ip}`, { limit: 60, windowMs: 60_000 });
+  if (!rl.ok) {
+    return res.status(429).json({ error: 'Too many requests' });
+  }
+
   const parsed = parseVercelPostJsonObject<{ refreshToken?: string }>(
     req,
     'authRefresh',
@@ -143,7 +163,6 @@ async function handleRefresh(req: VercelRequest, res: VercelResponse) {
 
   try {
     const session = (await prisma.session.findUnique({
-      // `as unknown as …`: satisfies strict TS when the editor's @prisma/client types lag `schema.prisma` (run `npx prisma generate`).
       where: { refreshTokenHash: h } as unknown as Prisma.SessionWhereUniqueInput,
     })) as SessionRefreshRow | null;
 
@@ -151,11 +170,23 @@ async function handleRefresh(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ error: 'Invalid or expired refresh token' });
     }
 
+    /* Rotate the refresh token on every use so a leaked token has a single-use window. */
+    const newRefreshPlain = randomTokenUrlSafe(32);
+    const newRefreshExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    await prisma.session.update({
+      where: { id: session.id },
+      data: {
+        refreshTokenHash: hashOpaqueToken(newRefreshPlain),
+        refreshExpiresAt: newRefreshExpiresAt,
+      } as unknown as Prisma.SessionUpdateInput,
+    });
+
     const accessToken = signAccessToken({ userId: session.userId, sessionId: session.id });
     logRefresh.debug('access token refreshed', { sessionId: session.id });
 
     return res.status(200).json({
       accessToken,
+      refreshToken: newRefreshPlain,
       expiresIn: ACCESS_TOKEN_TTL_SEC,
     });
   } catch (e) {
@@ -188,4 +219,3 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   return res.status(404).json({ error: 'Not Found' });
 }
-

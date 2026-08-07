@@ -5,6 +5,7 @@ import { ensureWebPushConfigured, webpush } from '../../server/webPushConfig.js'
 import { createLogger } from '../../server/logger.js';
 import { getQueryString } from '../../server/vercelQuery.js';
 import { applyCors } from '../../server/cors.js';
+import { initObservability } from '../../server/observability.js';
 
 const log = createLogger('push');
 
@@ -17,6 +18,7 @@ type SubscribeBody = {
  * POST /api/push/:action — subscribe | unsubscribe | test (one serverless fn for Hobby plan limits).
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  initObservability();
   applyCors(req, res);
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -43,16 +45,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'subscribe') {
       const body = (req.body ?? {}) as SubscribeBody;
-      const { endpoint, keys } = body;
-      const p256dh = keys?.p256dh;
-      const auth = keys?.auth;
+      const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
+      const p256dh = typeof body.keys?.p256dh === 'string' ? body.keys.p256dh : '';
+      const auth = typeof body.keys?.auth === 'string' ? body.keys.auth : '';
 
       if (!endpoint || !p256dh || !auth) {
         return res.status(400).json({ error: 'Missing endpoint or keys' });
       }
+      if (endpoint.length > 1024 || p256dh.length > 256 || auth.length > 128) {
+        return res.status(400).json({ error: 'Subscription fields exceed maximum length' });
+      }
+
+      let endpointUrl: URL;
+      try {
+        endpointUrl = new URL(endpoint);
+      } catch {
+        return res.status(400).json({ error: 'Invalid endpoint URL' });
+      }
+      if (endpointUrl.protocol !== 'https:') {
+        return res.status(400).json({ error: 'Push endpoint must use HTTPS' });
+      }
 
       const ua = req.headers['user-agent'];
-      const userAgent = typeof ua === 'string' ? ua : null;
+      const userAgent = typeof ua === 'string' ? ua.slice(0, 256) : null;
 
       await prisma.pushSubscription.upsert({
         where: { endpoint },
@@ -65,7 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'unsubscribe') {
       const body = (req.body ?? {}) as { endpoint?: string };
-      const { endpoint } = body;
+      const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
       if (!endpoint) {
         return res.status(400).json({ error: 'Missing endpoint' });
       }

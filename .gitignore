@@ -37,6 +37,10 @@ build/
 # Claude Code — machine-specific permissions (never commit)
 .claude/settings.local.json
 
+# Vendored agent skill packs — reproducible from skills-lock.json, not iRace source
+.claude/skills/superpowers/
+.agents/skills/superpowers/
+
 # OS
 .DS_Store
 .DS_Store?
@@ -82,5 +86,3 @@ docker-compose.override.yml
 playwright-report/
 test-results/
 blob-report/
-.vercel
-.env*.local

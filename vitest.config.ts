@@ -9,6 +9,7 @@ export default defineConfig({
       'server/**/*.test.ts',
       'src/schemas/**/*.test.ts',
       'src/i18n/**/*.test.ts',
+      'api/**/*.test.ts',
     ],
     exclude: ['node_modules', 'dist'],
   },

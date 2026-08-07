@@ -86,3 +86,7 @@ docker-compose.override.yml
 playwright-report/
 test-results/
 blob-report/
+
+# Re-assert the example after the Vercel CLI's broad `.env*` rule — last match wins in
+# gitignore, and without this the tracked template silently becomes ignored.
+!.env.example

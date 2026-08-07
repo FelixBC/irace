@@ -239,6 +239,7 @@ const RaceView: React.FC = () => {
   const [isLoadingStrava, setIsLoadingStrava] = useState(false);
   const [stravaError, setStravaError] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [syncedCount, setSyncedCount] = useState<number | null>(null);
   const challengeRef = useRef<Challenge | null>(null);
   challengeRef.current = challenge;
 
@@ -351,10 +352,28 @@ const RaceView: React.FC = () => {
 
       if (!inviteCode) return;
 
-      const refreshed = await ChallengeService.getChallengeByInviteCode(inviteCode);
-      if (refreshed) setChallenge(refreshed);
-      const ch = refreshed ?? challenge;
+      let ch = (await ChallengeService.getChallengeByInviteCode(inviteCode)) ?? challenge;
       if (!ch) return;
+
+      if (isConnectedToStrava) {
+        /* Pull activities into Participation.currentDistance first. The webhook only
+           covers activities recorded *after* joining, so without this a member who
+           joined mid-challenge — or connected Strava late — would sit at zero. */
+        setSyncedCount(null);
+        try {
+          const progress = await ChallengeService.syncStravaActivitiesFull(ch.id, (p) =>
+            setSyncedCount(p.totalSynced)
+          );
+          setSyncedCount(progress.totalSynced);
+          /* Re-read so the freshly incremented distances are what we render. */
+          ch = (await ChallengeService.getChallengeByInviteCode(inviteCode)) ?? ch;
+        } catch (error) {
+          log.error('strava sync failed', error);
+          setStravaError(t('race.syncFailed'));
+        }
+      }
+
+      setChallenge(ch);
 
       if (isConnectedToStrava) {
         await loadStravaData(ch);
@@ -456,7 +475,16 @@ const RaceView: React.FC = () => {
             isConnectedToStrava && (
               <div className="flex justify-center mt-6">
                 <div className="bg-white/20 backdrop-blur rounded-lg px-4 py-2">
-                  {isLoadingStrava ? (
+                  {isRefreshing ? (
+                    <div className="flex items-center space-x-2 text-white">
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>
+                        {syncedCount === null
+                          ? t('race.syncing')
+                          : t('race.syncedActivities', { count: syncedCount })}
+                      </span>
+                    </div>
+                  ) : isLoadingStrava ? (
                     <div className="flex items-center space-x-2 text-white">
                       <RefreshCw className="w-4 h-4 animate-spin" />
                       <span>{t('race.loadingStrava')}</span>

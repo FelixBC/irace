@@ -60,6 +60,7 @@ These are the variables the code actually reads — verified against `process.en
 | `STRAVA_WEBHOOK_VERIFY_TOKEN` | for webhooks | Strava subscription handshake |
 | `SENTRY_DSN` | no | Server error reporting; no-op when unset |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | for push | `npm run generate-vapid` |
+| `CRON_SECRET` | **yes, for retention** | Bearer credential Vercel signs cron invocations with. `/api/strava/cleanup` returns 503 and purges nothing until this is set — see below. |
 | `INTERNAL_USER_UPSERT_SECRET` | no | Guards the internal user upsert path |
 | `LOG_DEBUG` | no | `1` enables debug logs in production |
 | `ALLOW_INSECURE_TLS` | no | Local-only TLS escape hatch. **Never set in production.** |
@@ -94,6 +95,21 @@ Then redeploy. Missing any one of the three produces an OAuth redirect mismatch.
 ## Environment separation
 
 Preview deploys currently share the production Neon database. To split them, create a Neon branch from `main`, then add `DATABASE_URL` and `DATABASE_URL_UNPOOLED` in Vercel scoped to **Preview only**, and run `prisma migrate deploy` against that branch.
+
+## Data retention (Strava 7-day rule)
+
+The Strava API Policy states: *"You may not retain Strava Data in your cache for longer than seven (7) days."* A daily cron at 03:00 UTC calls `/api/strava/cleanup`, which deletes `Activity` rows older than the window.
+
+**The job refuses to run until `CRON_SECRET` is set** — it answers 503 rather than defaulting to open, because an unauthenticated endpoint that deletes every athlete's cached activities is worse than a delayed purge. Set it in Vercel (Production), and note that means retention is **not** in effect until you do.
+
+What survives the purge, and why it is allowed to:
+
+| Kept | What it is |
+| --- | --- |
+| `SyncedActivityRef` | Opaque Strava activity id plus the kilometres credited per challenge. No sport, date, duration, route, or heart rate. Required to honour deletions (you cannot delete what you cannot identify) and to stop a re-sync double-counting purged activities. |
+| `Participation.currentDistance` | Challenge progress the athlete consented to share with co-participants. This is the service itself. |
+
+The dashboard was rebuilt around this: "Challenge Totals" is computed from participation rather than activities, the heatmap is fixed to the retained window, and streak/PB cards say which window they cover. Do not reintroduce a long-range view sourced from `Activity` — it will be empty and it will be a violation.
 
 ## Ordering hazard: token encryption
 

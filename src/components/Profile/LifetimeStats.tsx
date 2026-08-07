@@ -58,29 +58,20 @@ const LifetimeStats: React.FC<LifetimeStatsProps> = ({ stats, errorMessage }) =>
             </span>
           ) : null}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
+        {/* Only totals that outlive the 7-day activity cache. Time and elevation are
+            per-activity figures that cannot be rebuilt once detail is purged, so they are
+            omitted rather than shown as a seven-day number under a lifetime label. */}
+        <div className="grid grid-cols-2 gap-6">
           <StatCard
             label={t('profile.lifetimeStats.totalDistance')}
-            value={stats ? stats.totalDistanceKm.toLocaleString() : undefined}
+            value={stats ? Math.round(stats.totalDistanceKm).toLocaleString() : undefined}
             unit={t('common.km')}
             delay={0}
           />
           <StatCard
-            label={t('profile.lifetimeStats.totalTime')}
-            value={stats ? Math.floor(stats.totalTimeSeconds / 3600).toLocaleString() : undefined}
-            unit={t('common.hours')}
-            delay={0.04}
-          />
-          <StatCard
             label={t('profile.lifetimeStats.totalActivities')}
             value={stats ? stats.totalActivities.toLocaleString() : undefined}
-            delay={0.08}
-          />
-          <StatCard
-            label={t('profile.lifetimeStats.totalElevation')}
-            value={stats ? stats.totalElevationM.toLocaleString() : undefined}
-            unit={t('common.m')}
-            delay={0.12}
+            delay={0.04}
           />
         </div>
       </div>

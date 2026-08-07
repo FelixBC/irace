@@ -3,6 +3,7 @@ import {
   handleStravaSync,
   handleStravaDisconnect,
   handleStravaRecentActivities,
+  handleStravaCleanup,
 } from '../../server/stravaHandlers.js';
 import { getQueryString } from '../../server/vercelQuery.js';
 
@@ -23,6 +24,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (action === 'recent-activities') {
     return handleStravaRecentActivities(req, res);
+  }
+  if (action === 'cleanup') {
+    return handleStravaCleanup(req, res);
   }
 
   return res.status(404).json({ error: 'Unknown Strava action' });

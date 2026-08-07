@@ -161,11 +161,16 @@ export interface HeatmapCell {
   count: number;
 }
 
+/**
+ * Totals across challenges raced. Not lifetime Strava totals — per-activity detail is a
+ * 7-day cache, so anything needing full history is derived from challenge data instead.
+ */
 export interface LifetimeStats {
   totalDistanceKm: number;
-  totalTimeSeconds: number;
+  /** Null once per-activity detail ages out of the cache; not reconstructable. */
+  totalTimeSeconds: number | null;
   totalActivities: number;
-  totalElevationM: number;
+  totalElevationM: number | null;
   sportBreakdown: Partial<Record<Sport, number>>;
 }
 

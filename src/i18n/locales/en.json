@@ -142,28 +142,25 @@
       "fastestPace": "Fastest pace",
       "bestElevationDay": "Best elevation day",
       "paceUnit": "min/km (running)",
-      "elevationNotStored": "Per-activity elevation not stored yet"
+      "elevationNotStored": "Per-activity elevation not stored yet",
+      "retentionNote": "Streaks are measured over the last 7 days of activity detail."
     },
     "lifetimeStats": {
-      "title": "Lifetime Stats",
+      "title": "Challenge Totals",
       "comingSoon": "Coming soon",
-      "totalDistance": "Total distance",
-      "totalTime": "Total time",
-      "totalActivities": "Total activities",
-      "totalElevation": "Total elevation"
+      "totalDistance": "Distance raced",
+      "totalActivities": "Activities counted"
     },
     "heatmap": {
-      "title": "Activity Heatmap",
-      "range12wk": "12 weeks",
-      "range6mo": "6 months",
-      "range1yr": "1 year",
-      "hint": "Full activity history coming soon — requires backend aggregation endpoint.",
+      "title": "Recent Activity",
+      "hint": "Activity detail is kept for 7 days only, in line with the Strava API terms. Challenge results are kept.",
       "less": "Less",
       "more": "More",
       "noActivity": "No activity",
       "tooltip": "{{date}}: {{distance}} km ({{count}} {{label}})",
       "activity_one": "activity",
-      "activity_other": "activities"
+      "activity_other": "activities",
+      "windowLabel": "Last {{days}} days"
     },
     "history": {
       "title": "Challenge History",

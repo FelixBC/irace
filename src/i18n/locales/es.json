@@ -142,28 +142,25 @@
       "fastestPace": "Ritmo más rápido",
       "bestElevationDay": "Mejor día de desnivel",
       "paceUnit": "min/km (correr)",
-      "elevationNotStored": "Desnivel por actividad aún no almacenado"
+      "elevationNotStored": "Desnivel por actividad aún no almacenado",
+      "retentionNote": "Las rachas se miden sobre los últimos 7 días de detalle de actividad."
     },
     "lifetimeStats": {
-      "title": "Estadísticas históricas",
+      "title": "Totales de retos",
       "comingSoon": "Próximamente",
-      "totalDistance": "Distancia total",
-      "totalTime": "Tiempo total",
-      "totalActivities": "Actividades totales",
-      "totalElevation": "Desnivel total"
+      "totalDistance": "Distancia recorrida",
+      "totalActivities": "Actividades contadas"
     },
     "heatmap": {
-      "title": "Mapa de actividad",
-      "range12wk": "12 semanas",
-      "range6mo": "6 meses",
-      "range1yr": "1 año",
-      "hint": "Historial completo de actividad próximamente — requiere un endpoint de agregación.",
+      "title": "Actividad reciente",
+      "hint": "El detalle de actividad se conserva solo 7 días, conforme a los términos de la API de Strava. Los resultados de los retos sí se conservan.",
       "less": "Menos",
       "more": "Más",
       "noActivity": "Sin actividad",
       "tooltip": "{{date}}: {{distance}} km ({{count}} {{label}})",
       "activity_one": "actividad",
-      "activity_other": "actividades"
+      "activity_other": "actividades",
+      "windowLabel": "Últimos {{days}} días"
     },
     "history": {
       "title": "Historial de retos",

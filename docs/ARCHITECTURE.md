@@ -70,6 +70,7 @@ Each serverless handler creates a **fresh** client via `createFreshPrismaClient(
 | --- | --- |
 | `authTokens.ts` / `authSession.ts` | Issue, verify, and rotate tokens |
 | `rateLimit.ts` | Postgres-backed limiter (`RateLimitBucket`). Falls back to per-instance memory with a logged warning if the table is missing. |
+| `stravaLedger.ts` | Dedup, credit reversal, and the 7-day retention purge. `Activity` is a transient cache; `SyncedActivityRef` is the durable record of what was counted. |
 | `stravaTokenCrypto.ts` | AES-256-GCM at rest |
 | `stravaTokenRefresh.ts` | Refreshes expired Strava tokens |
 | `stravaHandlers.ts` / `stravaActivities.ts` | Strava reads and activity mapping |

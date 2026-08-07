@@ -110,6 +110,43 @@ curl -sS -o /dev/null -w '%{http_code}\n' \
 - [ ] Open risks in [STRAVA_COMPLIANCE.md](./STRAVA_COMPLIANCE.md) §3 resolved or consciously accepted.
 - [ ] Screenshot set captured fresh, with non-zero leaderboard data.
 
+## 8. Open question — the Community Application carve-out
+
+**This blocks approval and must be resolved before submitting.**
+
+The November 2024 agreement update states third-party apps *"may now only display a user's Strava activity data to that specific user."* Read plainly, that forbids iRace's core: showing participants each other's challenge progress.
+
+The API Policy (§6.1) appears to carve out apps with **an athlete capacity of 9,999 or less**, which is the "Community Application" category iRace falls into. But Strava's press release and support article describe the restriction with **no** size exception. The public documents do not settle it.
+
+Do not submit on an assumption here. Get it in writing.
+
+### Email to send to `developers@strava.com`
+
+> **Subject:** Community Application eligibility — invite-only group challenge app (iRace)
+>
+> Hello,
+>
+> I'm the developer of **iRace** (https://iraceapp.vercel.app), an invite-only group fitness challenge app. Before submitting for API review, I'd like to confirm in writing that my intended use falls within the Community Application provision, since the public materials differ on this point.
+>
+> **What the app does:** A user creates a challenge with a shared goal (e.g. total distance over a date range) and shares a private invite link with friends. Everyone who joins connects their own Strava account. We read each participant's activities to compute their progress toward that shared goal.
+>
+> **What each participant sees about others:** display name, avatar, and aggregated challenge progress only — total distance toward the goal, percentage complete, and rank within that one challenge. We do **not** show other participants' individual activities, activity titles, routes, GPS/map data, heart rate, pace, elevation, timestamps, or any Strava feed content.
+>
+> **Consent:** Both creating and joining require an explicit acknowledgement that aggregated progress will be visible to other participants in that challenge. Consent is stored with a timestamp.
+>
+> **Scale:** The app is invite-only and well under 9,999 athletes. I am happy to enforce a hard cap and to commit to contacting you before exceeding it.
+>
+> **My questions:**
+> 1. Does API Policy §6.1's "athlete capacity of 9,999 or less" provision permit displaying one participant's aggregated challenge progress to other participants in the same consented challenge?
+> 2. If yes, is there anything I must do to be formally recognised as a Community Application (a declaration, a setting, a cap I must enforce)?
+> 3. If no, is there a compliant way to build group challenges — for example showing only rank or percentage without absolute distances?
+>
+> I would rather build this correctly than submit and be rejected. Thank you.
+>
+> Felix — [support email]
+
+Attach or link the Privacy Policy and the consent screenshots. **Keep the reply** — a written confirmation is strong evidence to attach to the submission itself.
+
 ## Related
 
 - [STRAVA_COMPLIANCE.md](./STRAVA_COMPLIANCE.md) — the rules and the risk register

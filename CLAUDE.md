@@ -53,6 +53,8 @@ scripts/    One-off Node/tsx scripts
 
 **Validate every response with Zod.** Anything the frontend consumes goes through a schema in `src/schemas/apiResponses.ts`. This is a security boundary, not ceremony.
 
+**`Activity` is a 7-day cache, never a history.** The Strava API Policy forbids retaining Strava Data beyond seven days, and a cron purges it. Anything that must outlive that window is derived from data we are allowed to keep — challenge participation, and `SyncedActivityRef` (an opaque id plus the kilometres credited). Never dedup or reverse against `Activity`: after a purge a cache miss does not mean "never seen", and treating it that way double-counts progress. Never build a long-range view from it either.
+
 **No `console.log`.** Use `createLogger` from `server/logger.ts` (backend) or `src/lib/logger.ts` (frontend). The server logger redacts token-shaped keys recursively; `console.log` does not.
 
 **No user-facing hardcoded strings.** Everything goes through `t()` with keys in `src/i18n/locales/{en,es}.json`. Both files must stay in sync.

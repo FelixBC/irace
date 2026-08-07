@@ -194,11 +194,15 @@ export const userStatsSchema = z.object({
     distance: z.number(),
     distanceLastWeek: z.number(),
   }),
+  /** Window the server's activity cache covers. Numbers outside it come from challenge data. */
+  retentionDays: z.number().optional(),
   lifetimeStats: z.object({
+    /** Total across challenges raced — survives the activity cache purge. */
     totalDistanceKm: z.number(),
-    totalTimeSeconds: z.number(),
+    /** Null once per-activity detail ages out; it cannot be reconstructed. */
+    totalTimeSeconds: z.number().nullable(),
     totalActivities: z.number(),
-    totalElevationM: z.number(),
+    totalElevationM: z.number().nullable(),
     sportBreakdown: z.record(z.string(), z.number()),
   }),
   personalBests: z.object({

@@ -7,6 +7,13 @@ import { createFreshPrismaClient } from './prisma.js';
 import { applyOptionalInsecureTlsFromEnv } from './optionalInsecureTls.js';
 import { createLogger } from './logger.js';
 import { mapStravaActivityTypeToSport } from '../shared/stravaSportType.js';
+import {
+  hasCountedActivity,
+  recordCountedActivity,
+  reverseCountedActivity,
+  adjustCountedActivity,
+  addCredit,
+} from './stravaLedger.js';
 
 const log = createLogger('stravaWebhook');
 
@@ -99,6 +106,11 @@ export async function processStravaWebhookEvent(payload: unknown): Promise<void>
     const stravaId = String(ownerId);
 
     if (aspectType === 'delete') {
+      /* Reverse before deleting: the ledger is the only record of what this activity
+         contributed, so progress must be corrected while it still exists. Without this
+         the distance stays on the leaderboard forever, and an athlete could bank a
+         result and then remove the activity from Strava to hide it. */
+      await reverseCountedActivity(prisma, String(objectId));
       await prisma.activity.deleteMany({
         where: { stravaActivityId: String(objectId) },
       });
@@ -141,11 +153,10 @@ export async function processStravaWebhookEvent(payload: unknown): Promise<void>
 
     const activity = (await actRes.json()) as StravaActivityDetail;
 
-    const existing = await prisma.activity.findUnique({
-      where: { stravaActivityId: String(objectId) },
-      select: { id: true },
-    });
-    const isNew = !existing;
+    /* Ask the ledger, not the cache. Cached rows are purged after 7 days, so a missing
+       Activity row does not mean the activity is new — and treating it as new would
+       credit its distance a second time. */
+    const isNew = !(await hasCountedActivity(prisma, String(objectId)));
 
     const sport = mapStravaActivityTypeToSport(activitySportKey(activity));
     const distanceKm = activity.distance != null ? activity.distance / 1000 : 0;
@@ -153,6 +164,12 @@ export async function processStravaWebhookEvent(payload: unknown): Promise<void>
     const startDate = new Date(activity.start_date);
 
     if (isNew) {
+      await recordCountedActivity(prisma, {
+        stravaActivityId: String(objectId),
+        userId,
+        credits: {},
+      });
+
       const activityId = `activity_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
       await prisma.activity.create({
         data: {
@@ -205,13 +222,33 @@ export async function processStravaWebhookEvent(payload: unknown): Promise<void>
 
           await maybeMarkParticipantFinished(tx, { challengeId: row.id, userId });
         });
+
+        /* Record the credit only after the transaction commits, so a rolled-back
+           increment can't leave the ledger claiming distance nobody received. */
+        await addCredit(prisma, String(objectId), row.id, distanceKm);
       }
 
       log.info('activity created', { objectId, userId });
     } else {
-      await prisma.activity.update({
+      /* Apply the difference to every challenge this activity counted toward — an athlete
+         correcting a 10 km run to 5 km must lose the 5 km, not keep the original credit. */
+      await adjustCountedActivity(prisma, String(objectId), distanceKm);
+
+      /* Upsert rather than update: the cached row may already have been purged while the
+         ledger lives on, and an update would throw on the missing record. */
+      await prisma.activity.upsert({
         where: { stravaActivityId: String(objectId) },
-        data: {
+        create: {
+          stravaActivityId: String(objectId),
+          userId,
+          challengeId: null,
+          sport,
+          distance: distanceKm,
+          duration,
+          date: startDate,
+          synced: true,
+        },
+        update: {
           sport,
           distance: distanceKm,
           duration,

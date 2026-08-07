@@ -12,6 +12,13 @@ import { applyCors } from './cors.js';
 import { fetchRecentSanitizedActivities } from './stravaActivities.js';
 import { rateLimitAsync, getClientIp } from './rateLimit.js';
 import { decryptTokens } from './stravaTokenCrypto.js';
+import {
+  hasCountedActivity,
+  recordCountedActivity,
+  purgeUserStravaData,
+  purgeExpiredActivities,
+  RETENTION_DAYS,
+} from './stravaLedger.js';
 
 const log = createLogger('stravaSync');
 
@@ -200,18 +207,22 @@ export async function handleStravaSync(req: VercelRequest, res: VercelResponse) 
 
       for (const activity of relevantActivities) {
         try {
-          const existing = await prisma.activity.findUnique({
-            where: { stravaActivityId: String(activity.id) },
-            select: { id: true },
-          });
-
-          if (existing) {
+          /* Dedup against the ledger, not the Activity cache: cached rows are purged
+             after 7 days, so a cache miss does not mean "never counted". */
+          if (await hasCountedActivity(prisma, String(activity.id))) {
             continue;
           }
 
           const sport = mapStravaActivityTypeToSport(activitySportKey(activity));
           const distance = activity.distance / 1000;
           const duration = activity.moving_time;
+
+          const { counted } = await recordCountedActivity(prisma, {
+            stravaActivityId: String(activity.id),
+            userId,
+            credits: challengeId ? { [challengeId]: distance } : {},
+          });
+          if (!counted) continue;
 
           await prisma.activity.create({
             data: {
@@ -332,7 +343,7 @@ export async function handleStravaDisconnect(req: VercelRequest, res: VercelResp
       }
     }
 
-    await prisma.activity.deleteMany({ where: { userId } });
+    await purgeUserStravaData(prisma, userId);
     await prisma.user.update({
       where: { id: userId },
       data: { stravaTokens: Prisma.DbNull },
@@ -411,6 +422,46 @@ export async function handleStravaRecentActivities(req: VercelRequest, res: Verc
   } catch (err) {
     logRecent.error('recent activities error', err);
     return res.status(502).json({ error: 'Failed to load Strava activities' });
+  } finally {
+    await prisma.$disconnect().catch(() => {});
+  }
+}
+
+const logCleanup = createLogger('stravaCleanup');
+
+/**
+ * Retention job — drops cached Strava activity detail older than the policy window.
+ *
+ * Driven by a Vercel cron rather than anything a user can reach. Vercel signs cron
+ * invocations with a bearer credential from `CRON_SECRET`; when that is not configured
+ * the endpoint refuses to run instead of defaulting to open, because failing open here
+ * would publish a button that wipes every athlete's cached activities.
+ */
+export async function handleStravaCleanup(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const expected = process.env.CRON_SECRET?.trim();
+  if (!expected) {
+    logCleanup.error('CRON_SECRET is not configured — refusing to run retention purge');
+    return res.status(503).json({ error: 'Retention job not configured' });
+  }
+  if (req.headers.authorization !== `Bearer ${expected}`) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  const prisma = createFreshPrismaClient();
+  try {
+    const { purged, cutoff } = await purgeExpiredActivities(prisma);
+    return res.status(200).json({
+      purged,
+      cutoff: cutoff.toISOString(),
+      retentionDays: RETENTION_DAYS,
+    });
+  } catch (err) {
+    logCleanup.error('retention purge failed', err);
+    return res.status(500).json({ error: 'Retention purge failed' });
   } finally {
     await prisma.$disconnect().catch(() => {});
   }

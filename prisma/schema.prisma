@@ -59,6 +59,7 @@ model User {
   sessions           Session[]
   pushSubscriptions  PushSubscription[]
   challengeTaunts    ChallengeTaunt[]
+  syncedActivityRefs SyncedActivityRef[]
 }
 
 model PushSubscription {
@@ -178,6 +179,30 @@ model Activity {
   @@index([sport])
   @@index([date])
   @@index([stravaActivityId])
+}
+
+/// Minimal permanent ledger of Strava activities we have already counted.
+///
+/// `Activity` is a transient cache that the retention job purges after 7 days, per the
+/// Strava API Policy. Dedup and reversal cannot depend on it: once a row is purged, a
+/// re-sync would re-add the same activity and double-count the athlete's progress.
+///
+/// This table holds only an opaque Strava activity id plus the distance we actually
+/// credited — the minimum required to (a) recognise an activity we have already counted
+/// and (b) reverse our own bookkeeping exactly when Strava reports the activity changed
+/// or was deleted. It stores no activity detail (no sport, date, duration, route, or HR).
+model SyncedActivityRef {
+  stravaActivityId String   @id
+  userId           String
+  /// `{ challengeId: kilometresCredited }`. A single activity can count toward several
+  /// challenges at once — the webhook credits every active participation whose window and
+  /// sport list match — so reversing a delete needs the amount credited to each one.
+  credits          Json     @default("{}")
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
 }
 
 /// Distributed rate-limit bucket. One row per (key, window-start), upserted atomically.

@@ -80,6 +80,13 @@ const StreaksAndPBs: React.FC<StreaksAndPBsProps> = ({ stats, errorMessage }) =>
           </span>
         ) : null}
       </div>
+      {/* These are computed from the activity cache, which only reaches back a week.
+          Without saying so, a "longest streak" of 4 reads as an all-time record. */}
+      {stats != null && !errorMessage && (
+        <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">
+          {t('profile.streaks.retentionNote')}
+        </p>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <BentoCard
           icon={<Flame className="w-4 h-4" />}

@@ -230,7 +230,7 @@ function buildRealRaceTracks(
 
 const RaceView: React.FC = () => {
   const { t } = useTranslation();
-  const { challengeId } = useParams<{ challengeId: string }>();
+  const { inviteCode } = useParams<{ inviteCode: string }>();
   const { user, isConnectedToStrava } = useAuth();
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [raceTracks, setRaceTracks] = useState<RaceTrackType[]>([]);
@@ -243,7 +243,7 @@ const RaceView: React.FC = () => {
   challengeRef.current = challenge;
 
   const loadStravaData = useCallback(async (ch: Challenge) => {
-    if (!challengeId || isDemoChallengeId(challengeId)) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode)) return;
 
     setIsLoadingStrava(true);
     setStravaError(null);
@@ -258,13 +258,13 @@ const RaceView: React.FC = () => {
     } finally {
       setIsLoadingStrava(false);
     }
-  }, [challengeId, user?.id, t]);
+  }, [inviteCode, user?.id, t]);
 
   // Demo: apply challenge + tracks before paint. Real routes: clear stale demo state here too (same frame).
   useLayoutEffect(() => {
-    if (!challengeId) return;
+    if (!inviteCode) return;
     setStravaData(null);
-    if (isDemoChallengeId(challengeId)) {
+    if (isDemoChallengeId(inviteCode)) {
       const dc = buildDemoChallenge(t('race.demoChallengeName'));
       setChallenge(dc);
       setRaceTracks(buildDemoRaceTracks(dc));
@@ -272,17 +272,17 @@ const RaceView: React.FC = () => {
       setChallenge(null);
       setRaceTracks([]);
     }
-  }, [challengeId, t]);
+  }, [inviteCode, t]);
 
   useEffect(() => {
-    if (!challengeId || isDemoChallengeId(challengeId)) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode)) return;
     const loadRealChallenge = async () => {
       try {
-        const realChallenge = await ChallengeService.getChallenge(challengeId);
+        const realChallenge = await ChallengeService.getChallengeByInviteCode(inviteCode);
         if (realChallenge) {
           setChallenge(realChallenge);
         } else {
-          log.error('challenge not found', challengeId);
+          log.error('challenge not found', inviteCode);
           setChallenge(null);
         }
       } catch (error) {
@@ -291,23 +291,23 @@ const RaceView: React.FC = () => {
       }
     };
     void loadRealChallenge();
-  }, [challengeId]);
+  }, [inviteCode]);
 
   // Participant-only tracks (also when Strava is off — avoids overwriting Strava-refined self km).
   useEffect(() => {
-    if (!challengeId || isDemoChallengeId(challengeId) || !challenge) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode) || !challenge) return;
     if (isConnectedToStrava) return;
     setRaceTracks(buildRealRaceTracks(challenge, user?.id, undefined));
-  }, [challengeId, challenge, user?.id, isConnectedToStrava]);
+  }, [inviteCode, challenge, user?.id, isConnectedToStrava]);
 
   // Strava path: depend on `challenge?.id` only so changes to other properties don't re-trigger a fetch loop.
   useEffect(() => {
-    if (!challengeId || isDemoChallengeId(challengeId) || !challenge?.id) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode) || !challenge?.id) return;
     if (!isConnectedToStrava) return;
     const ch = challengeRef.current;
     if (!ch) return;
     void loadStravaData(ch);
-  }, [challengeId, challenge?.id, isConnectedToStrava, loadStravaData]);
+  }, [inviteCode, challenge?.id, isConnectedToStrava, loadStravaData]);
 
   const generateDemoRaceTracks = (source?: Challenge | null) => {
     const ch = source ?? challenge;
@@ -326,7 +326,7 @@ const RaceView: React.FC = () => {
   const hasResults = finishers.length > 0 || challenge?.status === ChallengeStatus.COMPLETED;
 
   const totalParticipants = useMemo(() => {
-    if (isDemoChallengeId(challengeId)) return DEMO_PARTICIPANT_COUNT;
+    if (isDemoChallengeId(inviteCode)) return DEMO_PARTICIPANT_COUNT;
 
     const n = challenge?.participants?.length;
     if (typeof n === 'number' && n > 0) return n;
@@ -337,21 +337,21 @@ const RaceView: React.FC = () => {
       for (const p of track.participants) ids.add(p.user.id);
     }
     return ids.size;
-  }, [challengeId, challenge?.participants, raceTracks]);
+  }, [inviteCode, challenge?.participants, raceTracks]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
 
     try {
-      if (isDemoChallengeId(challengeId)) {
+      if (isDemoChallengeId(inviteCode)) {
         await new Promise((resolve) => setTimeout(resolve, 500));
         generateDemoRaceTracks(challenge);
         return;
       }
 
-      if (!challengeId) return;
+      if (!inviteCode) return;
 
-      const refreshed = await ChallengeService.getChallenge(challengeId);
+      const refreshed = await ChallengeService.getChallengeByInviteCode(inviteCode);
       if (refreshed) setChallenge(refreshed);
       const ch = refreshed ?? challenge;
       if (!ch) return;
@@ -386,7 +386,7 @@ const RaceView: React.FC = () => {
     }
   };
 
-  const isDemo = isDemoChallengeId(challengeId);
+  const isDemo = isDemoChallengeId(inviteCode);
   const demoFeed = useMemo(() => (isDemo ? getDemoActivityFeed() : null), [isDemo]);
   const feedActivities = demoFeed?.activities ?? stravaData?.activities ?? [];
   const feedUser: User | null = demoFeed?.user ?? stravaData?.user ?? null;
@@ -606,7 +606,7 @@ const RaceView: React.FC = () => {
               </motion.div>
             )}
             <Leaderboard raceTracks={raceTracks} />
-            {!isDemo && challengeId && <TauntsPanel inviteCode={challengeId} />}
+            {!isDemo && inviteCode && <TauntsPanel inviteCode={inviteCode} />}
             <ActivityFeed activities={feedActivities} user={feedUser} />
 
             {/* Show message when no Strava data */}

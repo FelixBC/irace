@@ -102,7 +102,7 @@ const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading
               transition={{ delay: i * 0.04 }}
             >
               <Link
-                to={`/race/${c.id}`}
+                to={`/race/${c.inviteCode}`}
                 className="flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-brand dark:hover:border-brand hover:shadow-sm transition-all group"
               >
                 <div className="w-10 h-10 rounded-lg bg-brand-faint dark:bg-brand/20 flex items-center justify-center text-lg shrink-0">

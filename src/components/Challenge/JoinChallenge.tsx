@@ -28,7 +28,7 @@ const JoinChallenge: React.FC = () => {
     if (!inviteCode) return;
     try {
       setIsLoading(true);
-      const challengeData = await ChallengeService.getChallenge(inviteCode);
+      const challengeData = await ChallengeService.getChallengeByInviteCode(inviteCode);
       setChallenge(challengeData);
       if (!challengeData) {
         setError(t('joinChallenge.notFoundMessage'));

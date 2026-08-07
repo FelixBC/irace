@@ -106,9 +106,13 @@ export class ChallengeService {
     }
   }
 
-  static async getChallenge(challengeId: string): Promise<Challenge | null> {
+  /**
+   * Looks up by **invite code**, not by `Challenge.id` — the `?id=` query param is
+   * historical naming. Passing a real challenge id returns 404.
+   */
+  static async getChallengeByInviteCode(inviteCode: string): Promise<Challenge | null> {
     try {
-      const response = await fetch(`${CHALLENGES}?id=${challengeId}`);
+      const response = await fetch(`${CHALLENGES}?id=${encodeURIComponent(inviteCode)}`);
       
       if (!response.ok) {
         if (response.status === 404) {

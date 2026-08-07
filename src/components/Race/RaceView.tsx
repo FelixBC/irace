@@ -18,6 +18,9 @@ import { createLogger } from '../../lib/logger';
 const log = createLogger('raceView');
 
 const DEMO_ROUTE_ID = 'demo-challenge';
+
+/** Shortest gap between unprompted syncs of the same challenge. */
+const AUTO_SYNC_THROTTLE_MS = 5 * 60 * 1000;
 const DEMO_PARTICIPANT_COUNT = 3;
 
 function isDemoChallengeId(id: string | undefined): boolean {
@@ -309,6 +312,42 @@ const RaceView: React.FC = () => {
     if (!ch) return;
     void loadStravaData(ch);
   }, [inviteCode, challenge?.id, isConnectedToStrava, loadStravaData]);
+
+  /* Backfill without waiting for the athlete to press Refresh.
+     The webhook only reports activities recorded after you joined, so someone who joins a
+     challenge already in progress lands on a leaderboard showing them at zero — which
+     reads as "this app is broken", not "sync pending". Throttled per challenge because
+     Strava allows 600 requests per 15 minutes and a full sync is a chain of them; the
+     marker is deliberately sessionStorage, matching where the session lives, so a new tab
+     re-syncs rather than trusting a stale timestamp from another day. */
+  useEffect(() => {
+    if (!inviteCode || isDemoChallengeId(inviteCode) || !challenge?.id) return;
+    if (!isConnectedToStrava || !user?.id) return;
+
+    const marker = `irace.autosync.${challenge.id}`;
+    const last = Number(sessionStorage.getItem(marker) ?? 0);
+    if (Date.now() - last < AUTO_SYNC_THROTTLE_MS) return;
+    sessionStorage.setItem(marker, String(Date.now()));
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const progress = await ChallengeService.syncStravaActivitiesFull(challenge.id);
+        if (cancelled || progress.totalSynced === 0) return;
+        const refreshed = await ChallengeService.getChallengeByInviteCode(inviteCode);
+        if (cancelled || !refreshed) return;
+        setChallenge(refreshed);
+      } catch (error) {
+        /* Quiet on purpose: this runs unprompted, so a failure should not throw an error
+           banner over a leaderboard that is otherwise fine. Refresh reports failures. */
+        log.error('auto-sync failed', error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteCode, challenge?.id, isConnectedToStrava, user?.id]);
 
   const generateDemoRaceTracks = (source?: Challenge | null) => {
     const ch = source ?? challenge;

@@ -143,7 +143,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     applyCors(req, res);
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
     if (req.method === 'OPTIONS') {
@@ -194,6 +194,144 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await prisma.$disconnect().catch((e) => {
           log.warn('prisma disconnect failed', e?.message ?? e);
         });
+      }
+    }
+
+    if (req.method === 'PATCH') {
+      const challengeId = getQueryString(req, 'challengeId')?.trim();
+      if (!challengeId) {
+        return res.status(400).json({ error: 'challengeId is required' });
+      }
+
+      const ip = getClientIp(req);
+      const rl = await rateLimitAsync(`editChallenge:${ip}`, { limit: 30, windowMs: 60_000 });
+      if (!rl.ok) return res.status(429).json({ error: 'Too many requests' });
+
+      const prisma = createFreshPrismaClient();
+      try {
+        const userId = await resolveBearerUserId(prisma, req);
+        if (!userId) {
+          return res.status(401).json({ error: 'Unauthorized' });
+        }
+
+        const existing = await prisma.challenge.findUnique({
+          where: { id: challengeId },
+          select: {
+            id: true,
+            creatorId: true,
+            status: true,
+            startDate: true,
+            endDate: true,
+            _count: { select: { participants: true } },
+          },
+        });
+
+        if (!existing) {
+          return res.status(404).json({ error: 'Challenge not found' });
+        }
+        if (existing.creatorId !== userId) {
+          return res.status(403).json({ error: 'Only the challenge creator can edit this challenge' });
+        }
+        if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+          return res
+            .status(409)
+            .json({ error: 'A finished challenge cannot be edited' });
+        }
+
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const data: Record<string, unknown> = {};
+
+        if (body.name !== undefined) {
+          const name = asString(body.name).trim();
+          if (!name || name.length > 80) {
+            return res.status(400).json({ error: 'name must be 1–80 characters' });
+          }
+          data.name = name;
+        }
+
+        if (body.description !== undefined) {
+          data.description = asString(body.description).trim().slice(0, 500);
+        }
+
+        if (body.goal !== undefined) {
+          const goal = asNumber(body.goal, 0);
+          if (!(goal > 0 && goal <= 100_000)) {
+            return res.status(400).json({ error: 'goal must be between 1 and 100000' });
+          }
+          data.goal = goal;
+        }
+
+        if (body.sportGoals !== undefined) {
+          data.sportGoals = parseSportGoals(body.sportGoals);
+        }
+
+        if (body.endDate !== undefined) {
+          const endDate = new Date(asString(body.endDate));
+          if (Number.isNaN(endDate.getTime())) {
+            return res.status(400).json({ error: 'endDate must be a valid ISO date' });
+          }
+          if (endDate <= existing.startDate) {
+            return res.status(400).json({ error: 'endDate must be after startDate' });
+          }
+          const maxDurationMs = 366 * 24 * 60 * 60 * 1000;
+          if (endDate.getTime() - existing.startDate.getTime() > maxDurationMs) {
+            return res.status(400).json({ error: 'Challenge duration must be 1 year or less' });
+          }
+          data.endDate = endDate;
+        }
+
+        if (body.maxParticipants !== undefined) {
+          const max = clampInt(asNumber(body.maxParticipants, existing._count.participants), 2, 100);
+          /* Refuse to set a cap below the people already racing — the alternative is a
+             challenge that is permanently over capacity and silently rejects rejoins. */
+          if (max < existing._count.participants) {
+            return res.status(400).json({
+              error: `maxParticipants cannot be below the ${existing._count.participants} participants already joined`,
+            });
+          }
+          data.maxParticipants = max;
+        }
+
+        if (body.isPublic !== undefined) {
+          data.isPublic = asBoolean(body.isPublic, true);
+        }
+
+        if (Object.keys(data).length === 0) {
+          return res.status(400).json({ error: 'No editable fields supplied' });
+        }
+
+        const updated = await prisma.challenge.update({
+          where: { id: challengeId },
+          data,
+        });
+
+        log.info('challenge updated', { challengeId, fields: Object.keys(data) });
+        return res.status(200).json({
+          success: true,
+          data: {
+            id: updated.id,
+            name: updated.name,
+            description: updated.description || '',
+            sports: normalizeSports(updated.sports),
+            challengeType: updated.challengeType,
+            goal: updated.goal,
+            goalUnit: updated.goalUnit,
+            sportGoals: updated.sportGoals ?? {},
+            duration: updated.duration,
+            startDate: updated.startDate.toISOString(),
+            endDate: updated.endDate.toISOString(),
+            isPublic: updated.isPublic,
+            inviteCode: updated.inviteCode,
+            maxParticipants: updated.maxParticipants,
+            status: updated.status,
+            creatorId: updated.creatorId,
+          },
+        });
+      } catch (error) {
+        log.error('challenge update failed', error);
+        return res.status(500).json({ error: 'Failed to update challenge' });
+      } finally {
+        await prisma.$disconnect().catch(() => {});
       }
     }
 

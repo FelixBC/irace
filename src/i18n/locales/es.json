@@ -423,7 +423,6 @@
     "editEllipsis": "Editar…",
     "deleteChallenge": "Eliminar reto",
     "viewBtn": "Ver",
-    "editingComingSoon": "La edición de retos aún no está disponible.",
     "deleteConfirm": "¿Eliminar permanentemente este reto? Se eliminarán todas las filas de participantes y provocaciones de este reto. Las actividades de Strava sincronizadas permanecen en tu cuenta pero se desvinculan de este reto.",
     "deleted": "Reto eliminado",
     "couldNotDelete": "No se pudo eliminar",
@@ -485,5 +484,19 @@
     "stack": "Pila de llamadas:",
     "tryAgain": "Reintentar",
     "goHome": "Ir al inicio"
+  },
+  "editChallenge": {
+    "title": "Editar reto",
+    "name": "Nombre",
+    "description": "Descripción",
+    "goal": "Objetivo ({{unit}})",
+    "maxParticipants": "Participantes máximos",
+    "endDate": "Fecha de fin",
+    "goalChangeNote": "Cambiar el objetivo o la fecha de fin afecta a todos los que ya compiten.",
+    "nameRequired": "El nombre es obligatorio.",
+    "goalInvalid": "El objetivo debe ser mayor que cero.",
+    "saveFailed": "No se pudieron guardar los cambios.",
+    "savedTitle": "Reto actualizado",
+    "savedBody": "Tus cambios ya están activos para todos en la carrera."
   }
 }

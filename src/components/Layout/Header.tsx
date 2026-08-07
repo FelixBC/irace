@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getStravaAuthUrl } from '../../services/stravaService';
 import { createLogger } from '../../lib/logger';
+import { useToast } from '../../context/ToastContext';
 import LanguageToggle from './LanguageToggle';
 
 const log = createLogger('header');
@@ -15,6 +16,7 @@ const Header: React.FC = () => {
   const { t } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const { user, logout, isConnectedToStrava, disconnectStrava } = useAuth();
+  const { showToast } = useToast();
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -175,7 +177,7 @@ const Header: React.FC = () => {
                               await disconnectStrava();
                             } catch (disconnectError) {
                               log.error('disconnect strava failed', disconnectError);
-                              window.alert(t('header.disconnectStravaFailed'));
+                              showToast('error', t('common.error'), t('header.disconnectStravaFailed'));
                             }
                           }}
                           className="block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200"

@@ -423,7 +423,6 @@
     "editEllipsis": "Edit…",
     "deleteChallenge": "Delete challenge",
     "viewBtn": "View",
-    "editingComingSoon": "Editing challenges is not available yet.",
     "deleteConfirm": "Permanently delete this challenge? All participant rows and taunts for this challenge will be removed. Synced Strava activities stay on your account but are unlinked from this challenge.",
     "deleted": "Challenge deleted",
     "couldNotDelete": "Could not delete",
@@ -485,5 +484,19 @@
     "stack": "Stack trace:",
     "tryAgain": "Try Again",
     "goHome": "Go Home"
+  },
+  "editChallenge": {
+    "title": "Edit challenge",
+    "name": "Name",
+    "description": "Description",
+    "goal": "Goal ({{unit}})",
+    "maxParticipants": "Max participants",
+    "endDate": "End date",
+    "goalChangeNote": "Changing the goal or end date affects everyone already racing.",
+    "nameRequired": "Name is required.",
+    "goalInvalid": "Goal must be greater than zero.",
+    "saveFailed": "Could not save your changes.",
+    "savedTitle": "Challenge updated",
+    "savedBody": "Your changes are live for everyone in the race."
   }
 }

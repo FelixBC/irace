@@ -26,6 +26,7 @@ import { getMainAppUrl } from '../../config/urls';
 import { getStravaAuthUrl } from '../../services/stravaService';
 import { createLogger } from '../../lib/logger';
 import { useToast } from '../../context/ToastContext';
+import EditChallengeModal, { type EditableChallenge } from '../Challenge/EditChallengeModal';
 
 const log = createLogger('myChallenges');
 
@@ -68,6 +69,7 @@ const MyChallenges: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortBy>('recent');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [editingChallenge, setEditingChallenge] = useState<Challenge | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Load challenges from database
@@ -225,8 +227,20 @@ const MyChallenges: React.FC = () => {
     window.location.href = `/race/${challenge.inviteCode}`;
   };
 
-  const handleEditChallenge = () => {
-    showToast('info', t('common.comingSoon'), t('myChallenges.editingComingSoon'));
+  const handleEditChallenge = (challenge: Challenge) => {
+    if (!challenge.isCreator) return;
+    setEditingChallenge(challenge);
+  };
+
+  const handleChallengeSaved = (challengeId: string, changes: Partial<EditableChallenge>) => {
+    setChallenges((prev) =>
+      prev.map((c) =>
+        c.id === challengeId
+          ? { ...c, ...changes, endDate: changes.endDate ? new Date(changes.endDate) : c.endDate }
+          : c
+      )
+    );
+    showToast('success', t('editChallenge.savedTitle'), t('editChallenge.savedBody'));
   };
 
   const confirmAndDeleteChallenge = async (challenge: Challenge) => {
@@ -664,7 +678,7 @@ const MyChallenges: React.FC = () => {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setOpenMenuChallengeId(null);
-                                    handleEditChallenge();
+                                    handleEditChallenge(challenge);
                                   }}
                                 >
                                   <Edit3 className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
@@ -778,7 +792,7 @@ const MyChallenges: React.FC = () => {
                             whileTap={{ scale: 0.95 }}
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleEditChallenge();
+                              handleEditChallenge(challenge);
                             }}
                             className="px-3 py-2 text-blue-600 hover:text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors dark:bg-blue-900/40 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200"
                           >
@@ -807,6 +821,14 @@ const MyChallenges: React.FC = () => {
           )}
         </motion.div>
       </div>
+
+      {editingChallenge && (
+        <EditChallengeModal
+          challenge={editingChallenge}
+          onClose={() => setEditingChallenge(null)}
+          onSaved={handleChallengeSaved}
+        />
+      )}
     </div>
   );
 };

@@ -155,6 +155,31 @@ export class ChallengeService {
     await assertOk(response, `Failed to delete challenge (${response.status})`);
   }
 
+  /** Creator-only. Only the supplied fields change; omitted ones are left alone. */
+  static async updateChallenge(
+    challengeId: string,
+    changes: {
+      name?: string;
+      description?: string;
+      goal?: number;
+      sportGoals?: Record<string, number>;
+      endDate?: string;
+      maxParticipants?: number;
+      isPublic?: boolean;
+    }
+  ): Promise<void> {
+    if (!getAccessToken()) {
+      throw new Error('Please sign in to edit a challenge.');
+    }
+    const url = `${CHALLENGES}?challengeId=${encodeURIComponent(challengeId)}`;
+    const response = await authFetch(url, {
+      method: 'PATCH',
+      headers: jsonAuthHeaders(),
+      body: JSON.stringify(changes),
+    });
+    await assertOk(response, `Failed to update challenge (${response.status})`);
+  }
+
   static async getUserChallenges(userId: string): Promise<Challenge[]> {
     try {
       if (!getAccessToken()) {

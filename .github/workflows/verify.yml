@@ -1,8 +1,11 @@
 name: verify
 
 on:
+  # Every branch, not just main. A workflow that has never landed on the default
+  # branch is not registered, so a PR whose only workflow lives on the feature
+  # branch can otherwise report no checks at all — which reads as "nothing to run"
+  # rather than "nothing ran".
   push:
-    branches: [main]
   pull_request:
     branches: [main]
 

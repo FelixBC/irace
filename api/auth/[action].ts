@@ -2,6 +2,7 @@
  * Dynamic auth route to keep Vercel function count low:
  * - POST /api/auth/exchange
  * - POST /api/auth/refresh
+ * - POST /api/auth/logout
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { Prisma } from '@prisma/client';
@@ -13,6 +14,7 @@ import {
   hashOpaqueToken,
   signAccessToken,
   randomTokenUrlSafe,
+  verifyAccessToken,
   ACCESS_TOKEN_TTL_SEC,
   REFRESH_TOKEN_TTL_MS,
 } from '../../server/authTokens.js';
@@ -199,6 +201,39 @@ async function handleRefresh(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+const logLogout = createLogger('authLogout');
+
+async function handleLogout(req: VercelRequest, res: VercelResponse) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'No valid authorization header' });
+  }
+
+  const token = authHeader.slice(7);
+  const claims = verifyAccessToken(token);
+  if (!claims) {
+    return res.status(401).json({ error: 'Invalid or expired access token' });
+  }
+
+  applyOptionalInsecureTlsFromEnv();
+  const prisma = createFreshPrismaClient();
+
+  try {
+    await prisma.session.deleteMany({
+      where: { id: claims.sessionId, userId: claims.userId },
+    });
+    logLogout.debug('session revoked', claims.sessionId);
+    return res.status(200).json({ ok: true });
+  } catch (e) {
+    logLogout.error('logout failed', e);
+    return res.status(500).json({ error: 'Logout failed' });
+  } finally {
+    await prisma.$disconnect().catch((err) => {
+      logLogout.warn('prisma disconnect failed', err);
+    });
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   applyCors(req, res);
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -216,6 +251,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = getAction(req);
   if (action === 'exchange') return handleExchange(req, res);
   if (action === 'refresh') return handleRefresh(req, res);
+  if (action === 'logout') return handleLogout(req, res);
 
   return res.status(404).json({ error: 'Not Found' });
 }

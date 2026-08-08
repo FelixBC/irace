@@ -100,7 +100,9 @@ Preview deploys currently share the production Neon database. To split them, cre
 
 The Strava API Policy states: *"You may not retain Strava Data in your cache for longer than seven (7) days."* A daily cron at 03:00 UTC calls `/api/strava/cleanup`, which deletes `Activity` rows older than the window.
 
-**The job refuses to run until `CRON_SECRET` is set** — it answers 503 rather than defaulting to open, because an unauthenticated endpoint that deletes every athlete's cached activities is worse than a delayed purge. Set it in Vercel (Production), and note that means retention is **not** in effect until you do.
+**The job refuses to run until `CRON_SECRET` is set** — it answers 503 rather than defaulting to open, because an unauthenticated endpoint that deletes every athlete's cached activities is worse than a delayed purge.
+
+`CRON_SECRET` is configured in Production as of 2026-08-08, so retention is active. A quick way to tell which state you are in: `POST /api/strava/cleanup` with no credential answers **401** when configured and **503** when not. Env var changes need a redeploy to take effect.
 
 What survives the purge, and why it is allowed to:
 

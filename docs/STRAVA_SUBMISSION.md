@@ -1,5 +1,24 @@
 # Strava Developer Program — submission pack
 
+> ## Read this first: you probably don't need any of it yet
+>
+> Submission is only required to exceed **10 connected athletes**. Below that there is a
+> tier that needs no review at all — but it is **not** the default.
+>
+> | Tier | Athletes | Needs review? |
+> | --- | --- | --- |
+> | Single-player mode (**default for every new app**) | 1 — the owner only | no |
+> | Upgraded | 10 | **no** — one click in the API settings dashboard |
+> | Standard | up to 9,999 | **yes** |
+>
+> **Every new app starts in single-player mode, where nobody but you can authenticate.**
+> Friends hitting "Connect Strava" will fail until the app is upgraded to the 10-athlete
+> tier at [strava.com/settings/api](https://www.strava.com/settings/api). This is the one
+> thing to check before inviting anyone — the failure looks like a broken app, not a quota.
+>
+> Everything below applies only when you outgrow 10 athletes. The unresolved
+> Community Application question in §8 becomes relevant at the same point, not before.
+
 Everything for applying to, or re-applying to, Strava's developer review: copy to paste, scope justification, the screenshot set, and the pre-flight checks. Merges the former `STRAVA_REVIEW.md` and `STRAVA_RESUBMISSION.md`.
 
 For the *rules* this app must satisfy and the outstanding risk register, see [STRAVA_COMPLIANCE.md](./STRAVA_COMPLIANCE.md). This document is internal guidance, not legal advice.

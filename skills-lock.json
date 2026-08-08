@@ -6,6 +6,13 @@
       "sourceType": "github",
       "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
       "computedHash": "6337038fe1fe6bbe1b9f252ab678ee575859190bab6f0f246f4061824eb40875"
+    },
+    "superpowers": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "ref": "f2cbfbefebbfef77321e4c9abc9e949826bea9d7",
+      "skillPath": ".claude/skills/superpowers/CLAUDE.md",
+      "computedHash": "58c060a7d6b6c780db617cb6b04459602c9d27123d7becf5f59931f42fa568f4"
     }
   }
 }

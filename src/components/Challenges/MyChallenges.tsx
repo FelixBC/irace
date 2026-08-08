@@ -17,6 +17,7 @@ import {
   Award,
   Star,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { Sport, ChallengeStatus, ChallengeType } from '../../types';
 import { ChallengeService } from '../../services/challengeService';
@@ -25,6 +26,7 @@ import { getMainAppUrl } from '../../config/urls';
 import { getStravaAuthUrl } from '../../services/stravaService';
 import { createLogger } from '../../lib/logger';
 import { useToast } from '../../context/ToastContext';
+import EditChallengeModal, { type EditableChallenge } from '../Challenge/EditChallengeModal';
 
 const log = createLogger('myChallenges');
 
@@ -56,6 +58,7 @@ type SportFilter = 'all' | Sport;
 type SortBy = 'recent' | 'name' | 'progress' | 'participants';
 
 const MyChallenges: React.FC = () => {
+  const { t } = useTranslation();
   const { user, isLoading: authLoading } = useAuth();
   const { showToast } = useToast();
   const [openMenuChallengeId, setOpenMenuChallengeId] = useState<string | null>(null);
@@ -66,6 +69,7 @@ const MyChallenges: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortBy>('recent');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [editingChallenge, setEditingChallenge] = useState<Challenge | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Load challenges from database
@@ -161,11 +165,11 @@ const MyChallenges: React.FC = () => {
 
   const getStatusText = (status: ChallengeStatus) => {
     switch (status) {
-      case ChallengeStatus.ACTIVE: return 'Active';
-      case ChallengeStatus.COMPLETED: return 'Completed';
-      case ChallengeStatus.CANCELLED: return 'Cancelled';
-      case ChallengeStatus.DRAFT: return 'Draft';
-      default: return 'Unknown';
+      case ChallengeStatus.ACTIVE: return t('myChallenges.statusActive');
+      case ChallengeStatus.COMPLETED: return t('myChallenges.statusCompleted');
+      case ChallengeStatus.CANCELLED: return t('myChallenges.statusCancelled');
+      case ChallengeStatus.DRAFT: return t('myChallenges.statusDraft');
+      default: return t('myChallenges.statusUnknown');
     }
   };
 
@@ -223,30 +227,38 @@ const MyChallenges: React.FC = () => {
     window.location.href = `/race/${challenge.inviteCode}`;
   };
 
-  const handleEditChallenge = () => {
-    showToast('info', 'Coming soon', 'Editing challenges is not available yet.');
+  const handleEditChallenge = (challenge: Challenge) => {
+    if (!challenge.isCreator) return;
+    setEditingChallenge(challenge);
+  };
+
+  const handleChallengeSaved = (challengeId: string, changes: Partial<EditableChallenge>) => {
+    setChallenges((prev) =>
+      prev.map((c) =>
+        c.id === challengeId
+          ? { ...c, ...changes, endDate: changes.endDate ? new Date(changes.endDate) : c.endDate }
+          : c
+      )
+    );
+    showToast('success', t('editChallenge.savedTitle'), t('editChallenge.savedBody'));
   };
 
   const confirmAndDeleteChallenge = async (challenge: Challenge) => {
     if (!challenge.isCreator) return;
     setOpenMenuChallengeId(null);
-    if (
-      !window.confirm(
-        'Permanently delete this challenge? All participant rows and taunts for this challenge will be removed. Synced Strava activities stay on your account but are unlinked from this challenge.'
-      )
-    ) {
+    if (!window.confirm(t('myChallenges.deleteConfirm'))) {
       return;
     }
     try {
       await ChallengeService.deleteChallenge(challenge.id);
       setChallenges((prev) => prev.filter((c) => c.id !== challenge.id));
-      showToast('success', 'Challenge deleted');
+      showToast('success', t('myChallenges.deleted'));
     } catch (error) {
       log.error('delete challenge failed', error);
       showToast(
         'error',
-        'Could not delete',
-        error instanceof Error ? error.message : 'Please try again.'
+        t('myChallenges.couldNotDelete'),
+        error instanceof Error ? error.message : t('myChallenges.tryAgain')
       );
     }
   };
@@ -255,10 +267,10 @@ const MyChallenges: React.FC = () => {
     const shareUrl = `${getMainAppUrl()}/join/${inviteCode}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showToast('success', 'Link copied', 'Share link is on your clipboard.');
+      showToast('success', t('myChallenges.linkCopied'), t('myChallenges.linkCopiedMessage'));
     } catch (clipboardError) {
       log.warn('copy invite link failed', clipboardError);
-      showToast('error', 'Copy failed', 'Could not copy the link. Please copy it manually.');
+      showToast('error', t('myChallenges.copyFailed'), t('myChallenges.copyFailedMessage'));
     }
   };
 
@@ -267,7 +279,7 @@ const MyChallenges: React.FC = () => {
       <div className="flex min-h-[60vh] items-center justify-center bg-transparent">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-gray-300">Loading…</p>
+          <p className="text-gray-600 dark:text-gray-300">{t('common.loading')}</p>
         </div>
       </div>
     );
@@ -280,9 +292,9 @@ const MyChallenges: React.FC = () => {
           <div className="w-16 h-16 rounded-full bg-brand-faint dark:bg-brand/20 text-brand dark:text-brand-light flex items-center justify-center mx-auto mb-4">
             <Users className="w-8 h-8" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">My Challenges</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">{t('myChallenges.title')}</h1>
           <p className="text-gray-600 dark:text-gray-300 mb-6">
-            You need to log in and connect Strava before we can show your challenges.
+            {t('myChallenges.needLogin')}
           </p>
           <motion.button
             whileHover={{ scale: 1.02 }}
@@ -290,7 +302,7 @@ const MyChallenges: React.FC = () => {
             onClick={handleConnectStrava}
             className="bg-brand hover:bg-brand-hover text-white px-6 py-3 rounded-lg font-medium transition-colors"
           >
-            Connect Strava
+            {t('myChallenges.connectStrava')}
           </motion.button>
         </div>
       </div>
@@ -308,8 +320,8 @@ const MyChallenges: React.FC = () => {
         >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2 dark:text-white">My Challenges</h1>
-              <p className="text-gray-600 dark:text-gray-300">Manage and track all your fitness challenges</p>
+              <h1 className="text-3xl font-bold text-gray-900 mb-2 dark:text-white">{t('myChallenges.title')}</h1>
+              <p className="text-gray-600 dark:text-gray-300">{t('myChallenges.subtitle')}</p>
             </div>
             <motion.button
               whileHover={{ scale: 1.05 }}
@@ -319,7 +331,7 @@ const MyChallenges: React.FC = () => {
               className="mt-4 sm:mt-0 bg-brand hover:bg-brand-hover text-white px-6 py-3 rounded-lg font-medium transition-colors flex items-center space-x-2"
             >
               <Plus className="w-5 h-5" />
-              <span>Create Challenge</span>
+              <span>{t('myChallenges.createChallenge')}</span>
             </motion.button>
           </div>
         </motion.div>
@@ -337,7 +349,7 @@ const MyChallenges: React.FC = () => {
           >
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Challenges</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{t('myChallenges.totalChallenges')}</p>
                 <p className="text-2xl font-bold text-gray-900 dark:text-white">{challenges.length}</p>
               </div>
               <div className="w-12 h-12 bg-brand-faint dark:bg-brand/20 rounded-lg flex items-center justify-center">
@@ -352,7 +364,7 @@ const MyChallenges: React.FC = () => {
           >
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Active</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{t('myChallenges.active')}</p>
                 <p className="text-2xl font-bold text-green-600 dark:text-green-400">
                   {challenges.filter(c => c.status === ChallengeStatus.ACTIVE).length}
                 </p>
@@ -369,7 +381,7 @@ const MyChallenges: React.FC = () => {
           >
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Completed</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{t('myChallenges.completed')}</p>
                 <p className="text-2xl font-bold text-blue-600 dark:text-blue-400">
                   {challenges.filter(c => c.status === ChallengeStatus.COMPLETED).length}
                 </p>
@@ -386,7 +398,7 @@ const MyChallenges: React.FC = () => {
           >
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Participants</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{t('myChallenges.totalParticipants')}</p>
                 <p className="text-2xl font-bold text-purple-600 dark:text-purple-400">
                   {challenges.reduce((sum, c) => sum + c.participants, 0)}
                 </p>
@@ -412,7 +424,7 @@ const MyChallenges: React.FC = () => {
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 dark:text-gray-500 w-5 h-5" />
                 <input
                   type="text"
-                  placeholder="Search challenges..."
+                  placeholder={t('myChallenges.searchPlaceholder')}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-brand focus:border-transparent dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 dark:[color-scheme:dark]"
@@ -427,11 +439,11 @@ const MyChallenges: React.FC = () => {
                 onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
                 className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-brand focus:border-transparent dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:[color-scheme:dark]"
               >
-                <option value="all">All Status</option>
-                <option value={ChallengeStatus.ACTIVE}>Active</option>
-                <option value={ChallengeStatus.COMPLETED}>Completed</option>
-                <option value={ChallengeStatus.CANCELLED}>Cancelled</option>
-                <option value={ChallengeStatus.DRAFT}>Draft</option>
+                <option value="all">{t('myChallenges.allStatus')}</option>
+                <option value={ChallengeStatus.ACTIVE}>{t('myChallenges.statusActive')}</option>
+                <option value={ChallengeStatus.COMPLETED}>{t('myChallenges.statusCompleted')}</option>
+                <option value={ChallengeStatus.CANCELLED}>{t('myChallenges.statusCancelled')}</option>
+                <option value={ChallengeStatus.DRAFT}>{t('myChallenges.statusDraft')}</option>
               </select>
 
               <select
@@ -439,14 +451,14 @@ const MyChallenges: React.FC = () => {
                 onChange={(e) => setSportFilter(e.target.value as SportFilter)}
                 className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-brand focus:border-transparent dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:[color-scheme:dark]"
               >
-                <option value="all">All Sports</option>
-                <option value={Sport.RUNNING}>Running</option>
-                <option value={Sport.CYCLING}>Cycling</option>
-                <option value={Sport.SWIMMING}>Swimming</option>
-                <option value={Sport.WALKING}>Walking</option>
-                <option value={Sport.HIKING}>Hiking</option>
-                <option value={Sport.WEIGHT_TRAINING}>Strength Training</option>
-                <option value={Sport.YOGA}>Yoga</option>
+                <option value="all">{t('myChallenges.allSports')}</option>
+                <option value={Sport.RUNNING}>{t('sports.RUNNING')}</option>
+                <option value={Sport.CYCLING}>{t('sports.CYCLING')}</option>
+                <option value={Sport.SWIMMING}>{t('sports.SWIMMING')}</option>
+                <option value={Sport.WALKING}>{t('sports.WALKING')}</option>
+                <option value={Sport.HIKING}>{t('sports.HIKING')}</option>
+                <option value={Sport.WEIGHT_TRAINING}>{t('sports.WEIGHT_TRAINING')}</option>
+                <option value={Sport.YOGA}>{t('sports.YOGA')}</option>
               </select>
 
               <select
@@ -454,9 +466,9 @@ const MyChallenges: React.FC = () => {
                 onChange={(e) => setOwnershipFilter(e.target.value as OwnershipFilter)}
                 className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-brand focus:border-transparent dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:[color-scheme:dark]"
               >
-                <option value="all">All Challenges</option>
-                <option value="created">Created by Me</option>
-                <option value="joined">Joined</option>
+                <option value="all">{t('myChallenges.allChallenges')}</option>
+                <option value="created">{t('myChallenges.createdByMe')}</option>
+                <option value="joined">{t('myChallenges.joined')}</option>
               </select>
 
               <select
@@ -464,10 +476,10 @@ const MyChallenges: React.FC = () => {
                 onChange={(e) => setSortBy(e.target.value as SortBy)}
                 className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-brand focus:border-transparent dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:[color-scheme:dark]"
               >
-                <option value="recent">Most Recent</option>
-                <option value="name">Name A-Z</option>
-                <option value="progress">Progress</option>
-                <option value="participants">Most Participants</option>
+                <option value="recent">{t('myChallenges.sortRecent')}</option>
+                <option value="name">{t('myChallenges.sortName')}</option>
+                <option value="progress">{t('myChallenges.sortProgress')}</option>
+                <option value="participants">{t('myChallenges.sortParticipants')}</option>
               </select>
             </div>
 
@@ -520,7 +532,7 @@ const MyChallenges: React.FC = () => {
             <div className="flex items-center justify-center py-12">
               <div className="text-center">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto mb-4"></div>
-                <p className="text-gray-600 dark:text-gray-300">Loading your challenges...</p>
+                <p className="text-gray-600 dark:text-gray-300">{t('myChallenges.loadingChallenges')}</p>
               </div>
             </div>
           ) : sortedChallenges.length === 0 ? (
@@ -529,12 +541,12 @@ const MyChallenges: React.FC = () => {
                 <Trophy className="w-12 h-12 text-gray-400 dark:text-gray-500" />
               </div>
               <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                {challenges.length === 0 ? 'No challenges yet' : 'No challenges found'}
+                {challenges.length === 0 ? t('myChallenges.noChallengesYet') : t('myChallenges.noChallengesFound')}
               </h3>
               <p className="text-gray-600 dark:text-gray-300 mb-6">
                 {challenges.length === 0
-                  ? 'Get started by creating your first challenge!'
-                  : 'Try adjusting your filters or search terms'}
+                  ? t('myChallenges.noChallengesYetHint')
+                  : t('myChallenges.noChallengesFoundHint')}
               </p>
               {challenges.length === 0 && (
                 <motion.button
@@ -544,7 +556,7 @@ const MyChallenges: React.FC = () => {
                   className="bg-brand hover:bg-brand-hover text-white px-6 py-3 rounded-lg font-medium transition-colors flex items-center space-x-2 mx-auto"
                 >
                   <Plus className="w-5 h-5" />
-                  <span>Create Your First Challenge</span>
+                  <span>{t('myChallenges.createFirst')}</span>
                 </motion.button>
               )}
             </div>
@@ -582,21 +594,21 @@ const MyChallenges: React.FC = () => {
                           {challenge.isCreator ? (
                             <span className="px-2 py-1 rounded-full text-xs font-medium bg-brand-faint text-brand dark:bg-brand/20 dark:text-brand-light flex items-center">
                               <Star className="w-3 h-3 mr-1" />
-                              Created
+                              {t('myChallenges.created')}
                             </span>
                           ) : (
                             <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200 flex items-center">
                               <Users className="w-3 h-3 mr-1" />
-                              Joined
+                              {t('myChallenges.joined')}
                             </span>
                           )}
                           {challenge.isPublic ? (
                             <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
-                              Public
+                              {t('myChallenges.publicLabel')}
                             </span>
                           ) : (
                             <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                              Private
+                              {t('myChallenges.privateLabel')}
                             </span>
                           )}
                         </div>
@@ -610,7 +622,7 @@ const MyChallenges: React.FC = () => {
                           type="button"
                           aria-expanded={openMenuChallengeId === challenge.id}
                           aria-haspopup="true"
-                          aria-label="Challenge actions"
+                          aria-label={t('myChallenges.challengeActions')}
                           whileHover={{ scale: 1.1 }}
                           whileTap={{ scale: 0.9 }}
                           onClick={(e) => {
@@ -642,7 +654,7 @@ const MyChallenges: React.FC = () => {
                               }}
                             >
                               <Eye className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
-                              View race
+                              {t('myChallenges.viewRace')}
                             </button>
                             <button
                               type="button"
@@ -655,7 +667,7 @@ const MyChallenges: React.FC = () => {
                               }}
                             >
                               <Share2 className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
-                              Copy invite link
+                              {t('myChallenges.copyInviteLink')}
                             </button>
                             {challenge.isCreator && (
                               <>
@@ -666,11 +678,11 @@ const MyChallenges: React.FC = () => {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setOpenMenuChallengeId(null);
-                                    handleEditChallenge();
+                                    handleEditChallenge(challenge);
                                   }}
                                 >
                                   <Edit3 className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
-                                  Edit…
+                                  {t('myChallenges.editEllipsis')}
                                 </button>
                                 <button
                                   type="button"
@@ -682,7 +694,7 @@ const MyChallenges: React.FC = () => {
                                   }}
                                 >
                                   <Trash2 className="h-4 w-4 shrink-0" />
-                                  Delete challenge
+                                  {t('myChallenges.deleteChallenge')}
                                 </button>
                               </>
                             )}
@@ -703,7 +715,7 @@ const MyChallenges: React.FC = () => {
                     {/* Progress Bar */}
                     <div className="mb-4">
                       <div className="flex items-center justify-between text-sm mb-2">
-                        <span className="text-gray-600 dark:text-gray-400">Progress</span>
+                        <span className="text-gray-600 dark:text-gray-400">{t('myChallenges.progress')}</span>
                         <span className="font-medium text-gray-900 dark:text-white">{challenge.progress}%</span>
                       </div>
                       <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
@@ -736,9 +748,9 @@ const MyChallenges: React.FC = () => {
                         <Clock className="w-4 h-4 text-gray-400 dark:text-gray-500" />
                         <span className="text-gray-600 dark:text-gray-300">
                           {challenge.status === ChallengeStatus.ACTIVE
-                            ? `${getDaysRemaining(challenge.endDate)} days remaining`
+                            ? t('myChallenges.daysRemaining', { days: getDaysRemaining(challenge.endDate) })
                             : challenge.status === ChallengeStatus.COMPLETED
-                              ? 'Completed'
+                              ? t('myChallenges.statusCompleted')
                               : getStatusText(challenge.status)}
                         </span>
                       </div>
@@ -758,7 +770,7 @@ const MyChallenges: React.FC = () => {
                         className="flex-1 bg-brand hover:bg-brand-hover text-white py-2 px-4 rounded-lg font-medium transition-colors flex items-center justify-center space-x-2"
                       >
                         <Eye className="w-4 h-4" />
-                        <span>View</span>
+                        <span>{t('myChallenges.viewBtn')}</span>
                       </motion.button>
                       
                       <motion.button
@@ -780,7 +792,7 @@ const MyChallenges: React.FC = () => {
                             whileTap={{ scale: 0.95 }}
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleEditChallenge();
+                              handleEditChallenge(challenge);
                             }}
                             className="px-3 py-2 text-blue-600 hover:text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors dark:bg-blue-900/40 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200"
                           >
@@ -809,6 +821,14 @@ const MyChallenges: React.FC = () => {
           )}
         </motion.div>
       </div>
+
+      {editingChallenge && (
+        <EditChallengeModal
+          challenge={editingChallenge}
+          onClose={() => setEditingChallenge(null)}
+          onSaved={handleChallengeSaved}
+        />
+      )}
     </div>
   );
 };

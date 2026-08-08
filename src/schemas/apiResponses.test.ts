@@ -7,26 +7,29 @@ import {
 } from './apiResponses.js';
 
 describe('apiResponses schemas', () => {
-  it('parses session envelope', () => {
+  it('parses session envelope and exposes hasStravaLink', () => {
     const out = sessionResponseSchema.parse({
-      user: { id: 'user_1', name: 'Test', email: 't@example.com', image: null, stravaId: '99' },
-      stravaTokens: {
-        access_token: 'a',
-        refresh_token: 'r',
-        expires_at: 1700000000,
-        expires_in: 3600,
+      user: {
+        id: 'user_1',
+        name: 'Test',
+        email: 't@example.com',
+        image: null,
+        stravaId: '99',
+        hasStravaLink: true,
       },
     });
     expect(out.user.id).toBe('user_1');
-    expect(out.stravaTokens?.access_token).toBe('a');
+    expect(out.user.hasStravaLink).toBe(true);
   });
 
-  it('parses auth refresh envelope', () => {
+  it('parses auth refresh envelope (with refresh-token rotation)', () => {
     const out = authRefreshResponseSchema.parse({
       accessToken: 'jwt-here',
+      refreshToken: 'next-refresh',
       expiresIn: 900,
     });
     expect(out.accessToken).toBe('jwt-here');
+    expect(out.refreshToken).toBe('next-refresh');
     expect(out.expiresIn).toBe(900);
   });
 

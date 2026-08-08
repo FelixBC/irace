@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Activity as ActivityIcon, Clock, Heart, TrendingUp, ExternalLink } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Activity, User, Sport } from '../../types';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -27,6 +28,7 @@ const sportConfig: Record<string, { icon: string; color: string }> = {
 };
 
 const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, user }) => {
+  const { t } = useTranslation();
   const displayActivities = useMemo(
     () =>
       [...activities]
@@ -44,14 +46,14 @@ const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, user }) => {
     >
       <h3 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center mb-4">
         <ActivityIcon className="w-5 h-5 text-gray-600 dark:text-gray-400 mr-2" />
-        My Recent Activities
+        {t('race.activityFeed.title')}
       </h3>
 
       {displayActivities.length === 0 ? (
         <p className="text-center text-gray-500 dark:text-gray-400 py-8 text-sm">
           {user
-            ? 'No recent activities. Start exercising to see them here!'
-            : 'Connect Strava to see your activities.'}
+            ? t('race.activityFeed.emptyWithUser')
+            : t('race.activityFeed.emptyWithoutUser')}
         </p>
       ) : (
         <div className="space-y-4">
@@ -74,9 +76,9 @@ const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, user }) => {
                   <img
                     src={
                       user.image ||
-                      `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}&size=80&background=2563EB&color=fff`
+                      `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || t('common.user'))}&size=80&background=2563EB&color=fff`
                     }
-                    alt={user.name || 'User'}
+                    alt={user.name || t('common.user')}
                     className="w-10 h-10 rounded-full object-cover flex-shrink-0"
                   />
                 )}
@@ -88,8 +90,8 @@ const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, user }) => {
                     <p className={`text-sm font-semibold ${config?.color || 'text-gray-600'}`}>
                       {activity.sport === Sport.WEIGHT_TRAINING
                         ? activity.calories
-                          ? `${activity.calories} cal`
-                          : 'Strength training'
+                          ? t('race.activityFeed.calories', { count: activity.calories })
+                          : t('race.activityFeed.strengthTraining')
                         : `${activity.distance.toFixed(1)} ${activity.unit || 'km'}`}
                     </p>
                   </div>
@@ -98,7 +100,7 @@ const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, user }) => {
                     <div className="flex items-center text-xs text-red-600 dark:text-red-400 mb-1">
                       <Heart className="w-3 h-3 mr-1" />
                       <span>
-                        {activity.heartRate.average}–{activity.heartRate.max} bpm
+                        {t('race.activityFeed.bpmRange', { average: activity.heartRate.average, max: activity.heartRate.max })}
                       </span>
                     </div>
                   )}
@@ -126,7 +128,7 @@ const ActivityFeed: React.FC<ActivityFeedProps> = ({ activities, user }) => {
                       rel="noopener noreferrer"
                       className="inline-flex items-center text-xs font-bold underline mt-1 text-strava-orange"
                     >
-                      View on Strava
+                      {t('race.activityFeed.viewOnStrava')}
                       <ExternalLink className="w-3 h-3 ml-1" />
                     </a>
                   )}

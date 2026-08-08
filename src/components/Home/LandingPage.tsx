@@ -2,18 +2,46 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Plus, Users, Trophy, Zap, Play } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { getStravaAuthUrl } from '../../services/stravaService';
 import SportAnimation from './SportAnimation';
 
 const LandingPage: React.FC = () => {
+  const { t } = useTranslation();
   const { isConnectedToStrava } = useAuth();
 
   const stravaAuthUrl = getStravaAuthUrl('/');
 
+  const features = [
+    {
+      icon: <Plus className="w-8 h-8 text-brand" />,
+      title: t('landing.step1Title'),
+      description: t('landing.step1Description'),
+      step: '01',
+    },
+    {
+      icon: <Users className="w-8 h-8 text-brand" />,
+      title: t('landing.step2Title'),
+      description: t('landing.step2Description'),
+      step: '02',
+    },
+    {
+      icon: <Trophy className="w-8 h-8 text-brand" />,
+      title: t('landing.step3Title'),
+      description: t('landing.step3Description'),
+      step: '03',
+    },
+  ];
+
+  const bullets = [
+    { icon: <Zap className="w-4 h-4" />, text: t('landing.feature1') },
+    { icon: <Users className="w-4 h-4" />, text: t('landing.feature2') },
+    { icon: <Trophy className="w-4 h-4" />, text: t('landing.feature3') },
+  ];
+
   return (
     <div className="min-h-screen bg-white dark:bg-gray-950 transition-colors">
-      {/* Hero Section — iRace brand gradient, not Strava orange */}
       <div className="relative overflow-hidden hero-gradient">
         <style>{`
           .hero-gradient {
@@ -39,7 +67,7 @@ const LandingPage: React.FC = () => {
               className="inline-flex items-center space-x-2 bg-white/20 backdrop-blur text-white text-sm font-medium px-4 py-1.5 rounded-full mb-6"
             >
               <Zap className="w-4 h-4" />
-              <span>Invite-only fitness challenges</span>
+              <span>{t('landing.tagline')}</span>
             </motion.div>
 
             <motion.h1
@@ -48,8 +76,8 @@ const LandingPage: React.FC = () => {
               transition={{ delay: 0.1 }}
               className="text-5xl md:text-6xl font-bold text-white mb-6 leading-tight"
             >
-              Race Your Friends.
-              <span className="block text-blue-200">Every Kilometer Counts.</span>
+              {t('landing.heroTitle')}
+              <span className="block text-blue-200">{t('landing.heroSubtitle')}</span>
             </motion.h1>
 
             <motion.p
@@ -58,9 +86,7 @@ const LandingPage: React.FC = () => {
               transition={{ delay: 0.2 }}
               className="text-xl text-blue-100 mb-12 max-w-3xl mx-auto"
             >
-              Create invite-only fitness challenges with friends and compete in real-time.
-              Running, cycling, swimming, walking, hiking, and strength training — all tracked
-              automatically from your connected account.
+              {t('landing.heroDescription')}
             </motion.p>
 
             <motion.div
@@ -75,18 +101,17 @@ const LandingPage: React.FC = () => {
                   className="inline-flex items-center space-x-2 bg-white text-brand hover:bg-blue-50 font-semibold py-3 px-8 rounded-xl transition-colors shadow-lg focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand"
                 >
                   <Plus className="w-5 h-5" />
-                  <span>Create Challenge</span>
+                  <span>{t('landing.createChallenge')}</span>
                 </Link>
               ) : (
-                /* Official Strava OAuth button — R4 compliant */
                 <a
                   href={stravaAuthUrl}
                   className="focus:outline-none focus:ring-2 focus:ring-strava-orange focus:ring-offset-2 focus:ring-offset-brand rounded-md"
-                  aria-label="Connect with Strava to start"
+                  aria-label={t('landing.connectToStartAria')}
                 >
                   <img
                     src="/strava/btn_strava_connect_with_white.svg"
-                    alt="Connect with Strava"
+                    alt={t('header.connectWithStrava')}
                     className="h-12 w-auto"
                   />
                 </a>
@@ -97,7 +122,7 @@ const LandingPage: React.FC = () => {
                 className="inline-flex items-center space-x-2 bg-white/20 hover:bg-white/30 backdrop-blur text-white font-semibold py-3 px-8 rounded-xl transition-colors border border-white/30 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand"
               >
                 <Play className="w-5 h-5" />
-                <span>View Demo Race</span>
+                <span>{t('landing.viewDemoRace')}</span>
               </Link>
             </motion.div>
 
@@ -107,21 +132,19 @@ const LandingPage: React.FC = () => {
               transition={{ delay: 0.5 }}
               className="mt-8 flex items-center justify-center gap-4"
             >
-              {/* Powered by Strava lockup — white variant on dark/blue background */}
               <img
                 src="/strava/api_logo_pwrdBy_strava_horiz_white.svg"
-                alt="Powered by Strava"
+                alt={t('footer.poweredByStrava')}
                 className="h-5 w-auto opacity-80"
               />
               <span className="text-blue-200 text-xs">·</span>
               <p className="text-xs text-blue-200">
-                <a href="/privacy" className="hover:text-white underline">Privacy</a>
+                <a href="/privacy" className="hover:text-white underline">{t('footer.privacy')}</a>
                 {' · '}
-                <a href="/terms" className="hover:text-white underline">Terms</a>
+                <a href="/terms" className="hover:text-white underline">{t('footer.terms')}</a>
               </p>
             </motion.div>
 
-            {/* Sport Animation */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -133,7 +156,6 @@ const LandingPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Subtle ambient orbs — iRace blue palette only */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <motion.div
             animate={{ scale: [1, 1.15, 1] }}
@@ -148,39 +170,19 @@ const LandingPage: React.FC = () => {
         </div>
       </div>
 
-      {/* How It Works */}
       <div className="py-20 bg-white dark:bg-gray-900 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-              How It Works
+              {t('landing.howItWorks')}
             </h2>
             <p className="text-xl text-gray-600 dark:text-gray-300">
-              Three steps to start racing with friends
+              {t('landing.howItWorksSubtitle')}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {[
-              {
-                icon: <Plus className="w-8 h-8 text-brand" />,
-                title: 'Create a Challenge',
-                description: 'Set up a fitness challenge with your sport, goal, and duration. Choose who can join.',
-                step: '01',
-              },
-              {
-                icon: <Users className="w-8 h-8 text-brand" />,
-                title: 'Invite Friends',
-                description: 'Share your challenge link or QR code. Friends connect their accounts to join.',
-                step: '02',
-              },
-              {
-                icon: <Trophy className="w-8 h-8 text-brand" />,
-                title: 'Race & Win',
-                description: 'Track progress in real-time as everyone exercises. See who crosses the finish line first.',
-                step: '03',
-              },
-            ].map((feature, index) => (
+            {features.map((feature, index) => (
               <motion.div
                 key={index}
                 initial={{ opacity: 0, y: 20 }}
@@ -202,23 +204,18 @@ const LandingPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Demo Race Preview */}
       <div className="py-20 bg-gray-900 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <h2 className="text-3xl font-bold mb-4">See It In Action</h2>
-            <p className="text-xl text-gray-300">Live race visualization — real athlete progress</p>
+            <h2 className="text-3xl font-bold mb-4">{t('landing.seeItInAction')}</h2>
+            <p className="text-xl text-gray-300">{t('landing.seeItInActionSubtitle')}</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
-              <h3 className="text-2xl font-semibold mb-6">Real-Time Race View</h3>
+              <h3 className="text-2xl font-semibold mb-6">{t('landing.realTimeRaceView')}</h3>
               <div className="space-y-4">
-                {[
-                  { icon: <Zap className="w-4 h-4" />, text: 'TypeRacer-style horizontal progress tracks per athlete' },
-                  { icon: <Users className="w-4 h-4" />, text: 'Participant avatars and rank updated as activities sync' },
-                  { icon: <Trophy className="w-4 h-4" />, text: 'Live leaderboard showing aggregated challenge progress' },
-                ].map((item, i) => (
+                {bullets.map((item, i) => (
                   <div key={i} className="flex items-center space-x-3">
                     <div className="w-8 h-8 bg-brand rounded-full flex items-center justify-center shrink-0">
                       {item.icon}
@@ -232,7 +229,7 @@ const LandingPage: React.FC = () => {
                 className="inline-flex items-center space-x-2 mt-8 bg-brand hover:bg-brand-hover text-white font-semibold py-3 px-6 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-gray-900"
               >
                 <Play className="w-4 h-4" />
-                <span>Try Demo Race</span>
+                <span>{t('landing.tryDemoRace')}</span>
               </Link>
             </div>
 
@@ -241,7 +238,7 @@ const LandingPage: React.FC = () => {
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center space-x-2">
                     <span className="text-2xl" aria-hidden="true">🏃</span>
-                    <span className="font-semibold">Running — 3 days left</span>
+                    <span className="font-semibold">{t('landing.demoRunningLabel')}</span>
                   </div>
                 </div>
                 <div className="bg-white/20 rounded-lg h-16 relative overflow-hidden">
@@ -262,19 +259,18 @@ const LandingPage: React.FC = () => {
                     </motion.div>
                   </div>
                 </div>
-                <p className="text-sm text-white/60">Aggregate challenge progress — per activity detail stays private</p>
+                <p className="text-sm text-white/60">{t('landing.demoAggregateNote')}</p>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* CTA Section — iRace brand blue, not Strava orange */}
       <div className="py-20 bg-brand">
         <div className="max-w-4xl mx-auto text-center px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold text-white mb-6">Ready to Race?</h2>
+          <h2 className="text-3xl font-bold text-white mb-6">{t('landing.readyToRace')}</h2>
           <p className="text-xl text-blue-100 mb-8">
-            Set up your first challenge in under two minutes.
+            {t('landing.readyToRaceSubtitle')}
           </p>
 
           {isConnectedToStrava ? (
@@ -283,24 +279,24 @@ const LandingPage: React.FC = () => {
               className="inline-flex items-center space-x-2 bg-white hover:bg-blue-50 text-brand font-semibold py-4 px-8 rounded-xl transition-colors shadow-lg focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand"
             >
               <Plus className="w-5 h-5" />
-              <span>Create Your First Challenge</span>
+              <span>{t('landing.createFirstChallenge')}</span>
             </Link>
           ) : (
             <a
               href={stravaAuthUrl}
               className="inline-block focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand rounded-md"
-              aria-label="Connect with Strava to get started"
+              aria-label={t('landing.connectToGetStartedAria')}
             >
               <img
                 src="/strava/btn_strava_connect_with_white.svg"
-                alt="Connect with Strava"
+                alt={t('header.connectWithStrava')}
                 className="h-12 w-auto mx-auto"
               />
             </a>
           )}
 
           <p className="mt-6 text-xs text-blue-200">
-            iRace is not affiliated with or endorsed by Strava, Inc.
+            {t('landing.notAffiliated')}
           </p>
         </div>
       </div>

@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Trophy, Minus, X, Plus } from 'lucide-react';
 import { format } from 'date-fns';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Challenge, ChallengeStatus, Sport } from '../../types';
 
 const SPORT_ICONS: Partial<Record<Sport, string>> = {
@@ -17,23 +19,16 @@ const SPORT_ICONS: Partial<Record<Sport, string>> = {
 
 type FilterTab = 'all' | 'won' | 'lost' | 'podium';
 
-const TABS: { id: FilterTab; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'won', label: 'Won' },
-  { id: 'lost', label: 'Lost' },
-  { id: 'podium', label: 'Podium' },
-];
-
 function ordinal(n: number): string {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]);
 }
 
-function outcomeFor(c: Challenge): { label: string; color: string; icon: React.ReactNode } {
+function outcomeFor(c: Challenge, t: TFunction): { label: string; color: string; icon: React.ReactNode } {
   if (c.status === ChallengeStatus.CANCELLED) {
     return {
-      label: 'Cancelled',
+      label: t('profile.history.outcomeCancelled'),
       color: 'text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800',
       icon: <X className="w-3 h-3" />,
     };
@@ -42,43 +37,42 @@ function outcomeFor(c: Challenge): { label: string; color: string; icon: React.R
     const pos = c.myFinishPosition;
     if (pos === 1) {
       return {
-        label: '1st place',
+        label: t('profile.history.outcomeFirst'),
         color: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30',
         icon: <Trophy className="w-3 h-3" />,
       };
     }
     if (pos === 2) {
       return {
-        label: '2nd place',
+        label: t('profile.history.outcomeSecond'),
         color: 'text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/30',
         icon: <Trophy className="w-3 h-3" />,
       };
     }
     if (pos === 3) {
       return {
-        label: '3rd place',
+        label: t('profile.history.outcomeThird'),
         color: 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/30',
         icon: <Trophy className="w-3 h-3" />,
       };
     }
     if (pos != null && pos > 3) {
       return {
-        label: `${ordinal(pos)} place`,
+        label: t('profile.history.outcomeOther', { position: ordinal(pos) }),
         color: 'text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800',
         icon: null,
       };
     }
-    // No finishPosition recorded — fall back to progress
     const pct = c.myProgress ?? 0;
     if (pct >= 100) {
       return {
-        label: 'Goal achieved',
+        label: t('profile.history.outcomeGoal'),
         color: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30',
         icon: <Trophy className="w-3 h-3" />,
       };
     }
     return {
-      label: 'Did not finish',
+      label: t('profile.history.outcomeDNF'),
       color: 'text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800',
       icon: <Minus className="w-3 h-3" />,
     };
@@ -133,7 +127,15 @@ interface ChallengesHistoryProps {
 }
 
 const ChallengesHistory: React.FC<ChallengesHistoryProps> = ({ challenges, loading }) => {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<FilterTab>('all');
+
+  const tabs: { id: FilterTab; label: string }[] = [
+    { id: 'all', label: t('profile.history.tabAll') },
+    { id: 'won', label: t('profile.history.tabWon') },
+    { id: 'lost', label: t('profile.history.tabLost') },
+    { id: 'podium', label: t('profile.history.tabPodium') },
+  ];
 
   const sorted = useMemo(
     () => [...challenges].sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime()),
@@ -149,32 +151,31 @@ const ChallengesHistory: React.FC<ChallengesHistoryProps> = ({ challenges, loadi
   }, [sorted, tab]);
 
   return (
-    <section aria-label="Challenges history">
+    <section aria-label={t('profile.history.title')}>
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Challenge History</h2>
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">{t('profile.history.title')}</h2>
           <Link
             to="/create"
             className="inline-flex items-center gap-1 text-xs font-medium text-brand dark:text-brand-light hover:underline"
           >
             <Plus className="w-3.5 h-3.5" />
-            New
+            {t('profile.history.new')}
           </Link>
         </div>
 
-        {/* Filter tabs */}
         <div className="flex gap-1 mb-4">
-          {TABS.map(t => (
+          {tabs.map(tabItem => (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
+              key={tabItem.id}
+              onClick={() => setTab(tabItem.id)}
               className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                tab === t.id
+                tab === tabItem.id
                   ? 'bg-brand text-white'
                   : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
               }`}
             >
-              {t.label}
+              {tabItem.label}
             </button>
           ))}
         </div>
@@ -189,14 +190,14 @@ const ChallengesHistory: React.FC<ChallengesHistoryProps> = ({ challenges, loadi
 
         {!loading && filtered.length === 0 && (
           <div className="py-10 text-center">
-            <p className="text-sm text-gray-500 dark:text-gray-400">No challenges here yet.</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">{t('profile.history.empty')}</p>
             {challenges.length === 0 && (
               <Link
                 to="/create"
                 className="inline-flex items-center gap-1 mt-3 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-medium transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Create your first challenge
+                {t('profile.history.createFirst')}
               </Link>
             )}
           </div>
@@ -205,7 +206,7 @@ const ChallengesHistory: React.FC<ChallengesHistoryProps> = ({ challenges, loadi
         {!loading && filtered.length > 0 && (
           <div className="divide-y divide-gray-100 dark:divide-gray-800">
             {filtered.map((c, i) => {
-              const { label, color, icon } = outcomeFor(c);
+              const { label, color, icon } = outcomeFor(c, t);
               const sports = c.sports.slice(0, 3);
               const won = isWon(c);
 

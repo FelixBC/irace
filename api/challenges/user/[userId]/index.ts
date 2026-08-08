@@ -104,8 +104,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(200).json(challenges);
   } catch (error) {
     log.error('fetch user challenges failed', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return sendJsonError(res, 500, 'Failed to fetch user challenges', message);
+    return sendJsonError(res, 500, 'Failed to fetch user challenges');
   } finally {
     await prisma.$disconnect().catch(() => {});
   }

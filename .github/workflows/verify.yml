@@ -1,0 +1,49 @@
+name: verify
+
+on:
+  # Every branch, not just main. A workflow that has never landed on the default
+  # branch is not registered, so a PR whose only workflow lives on the feature
+  # branch can otherwise report no checks at all — which reads as "nothing to run"
+  # rather than "nothing ran".
+  push:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          # Matches the Vercel project's runtime, so CI cannot pass on a Node version
+          # the deployment never runs.
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Strava compliance
+        run: npm run compliance
+
+      - name: Verify (typecheck + lint + tests)
+        run: npm run verify
+
+      - name: Build
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+          DATABASE_URL_UNPOOLED: postgresql://placeholder:placeholder@localhost:5432/placeholder

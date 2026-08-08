@@ -1,48 +1,11 @@
-export interface StravaTokens {
-  access_token: string;
-  refresh_token: string;
-  expires_at: number;
-  expires_in: number;
-  /** Strava athlete payload; shape varies by scope — narrow at call sites if needed. */
-  athlete?: Record<string, unknown>;
-}
-
-export interface StravaActivity {
-  id: number;
-  type: string;
-  distance: number;
-  moving_time: number;
-  start_date: string;
-  manual: boolean;
-  sport_type?: string;
-  average_heartrate?: number;
-  max_heartrate?: number;
-  total_elevation_gain?: number;
-  calories?: number;
-  athlete?: {
-    id: number;
-  };
-}
-
-export interface StravaAthlete {
-  id: number;
-  firstname: string;
-  lastname: string;
-  profile: string;
-  city: string;
-  state: string;
-  country: string;
-  weight: number;
-  email?: string;
-}
-
 export interface User {
   id: string;
   name?: string;
   email?: string;
   image?: string;
   stravaId?: string;
-  stravaTokens?: StravaTokens;
+  /** Server-reported flag. Optional in fake/demo `User` constructions; Strava tokens themselves stay on the server. */
+  hasStravaLink?: boolean;
 }
 
 export interface Challenge {
@@ -198,11 +161,16 @@ export interface HeatmapCell {
   count: number;
 }
 
+/**
+ * Totals across challenges raced. Not lifetime Strava totals — per-activity detail is a
+ * 7-day cache, so anything needing full history is derived from challenge data instead.
+ */
 export interface LifetimeStats {
   totalDistanceKm: number;
-  totalTimeSeconds: number;
+  /** Null once per-activity detail ages out of the cache; not reconstructable. */
+  totalTimeSeconds: number | null;
   totalActivities: number;
-  totalElevationM: number;
+  totalElevationM: number | null;
   sportBreakdown: Partial<Record<Sport, number>>;
 }
 

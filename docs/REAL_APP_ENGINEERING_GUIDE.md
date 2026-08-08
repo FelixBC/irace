@@ -7,7 +7,7 @@ This document is for **juniors** who want to connect textbook ideas to a **real 
 - Read **Part A** once to build a mental checklist of “what grown-up apps worry about.”
 - Use **Part B** as a **map**: when you care about a topic, open the listed paths and read the code there (this guide explains *what role* each area plays; it does not paste implementation).
 - Use **Parts C–E** to align your habits with how teams work and how this repo is structured.
-- Cross-check **`docs/AUDIT_CHANGES.md`** for a chronological log of refactors already done on the frontend, and **`docs/ARCHITECTURE.md`** for a short technical index. The **source of truth** is these `.md` files in Git.
+- Cross-check **`docs/ARCHITECTURE.md`** for the technical index — runtimes, the Strava token boundary, the API surface. The **source of truth** is always the code; when a doc and the code disagree, the code wins and the doc is a bug.
 
 ---
 
@@ -95,7 +95,7 @@ This section ties **Part A** to **paths in this repo**. Treat it as a **guided t
 - **Landing & marketing surface:** `src/components/Home/LandingPage.tsx` — first impression, CTAs, routes users into sign-up flows.
 - **Core “race” experience:** `src/components/Race/RaceView.tsx` and siblings like `Leaderboard.tsx`, `RaceTrack.tsx`, `ActivityFeed.tsx`, `TauntsPanel.tsx` — the main value: progress, competition, and social taunts.
 - **Create / join flows:** `src/components/Challenge/CreateChallenge.tsx`, `JoinChallenge.tsx`, `src/components/Challenges/MyChallenges.tsx` — lifecycle of a challenge from creation to listing.
-- **Profile & settings:** `src/components/Profile/Profile.tsx` — account-adjacent settings (e.g. Strava connection, push).
+- **Profile & settings:** `src/components/Profile/ProfilePage.tsx` (dashboard sections) and `src/components/Settings/SettingsPage.tsx` — account-adjacent settings (e.g. Strava connection, push).
 - **Legal pages:** `src/components/Legal/PrivacyPolicy.tsx`, `TermsOfService.tsx` — static trust content linked from the shell.
 
 **Engineering idea:** Routes in `src/App.tsx` mirror **user journeys**; when you add a feature, you usually add **a route + a page component + possibly an API route**.
@@ -128,8 +128,8 @@ This section ties **Part A** to **paths in this repo**. Treat it as a **guided t
 
 - **Challenges CRUD/join/sync/taunts:** `src/services/challengeService.ts` — encapsulates HTTP details for challenge operations the UI needs.
 - **Strava OAuth URL & Strava HTTP wrapper (client):** `src/services/stravaService.ts` — separates “how we call our API / Strava” from React components.
-- **User operations:** `src/services/userService.ts` — same pattern for user-centric calls.
-- **Heavier Strava sync / mapping:** `src/lib/strava-sync.ts`, `src/lib/strava.ts` — domain logic that is not just a thin HTTP wrapper (e.g. mapping activities, relevance filters).
+- **User operations:** `src/services/userStatsService.ts` — same pattern for user-centric calls.
+- **Heavier Strava sync / mapping:** `server/stravaActivities.ts`, `server/stravaHandlers.ts` — domain logic that is not just a thin HTTP wrapper (mapping activities, relevance filters). Note this lives on the **server**: the browser has no Strava HTTP code at all, by design. `src/services/stravaProxy.ts` only calls our own API.
 
 **Engineering idea:** **Components orchestrate; services perform I/O.** That split makes testing and refactors easier than putting `fetch` in every button handler.
 
@@ -141,7 +141,7 @@ Handlers live under **`api/`** — each file is an HTTP entrypoint. Examples:
 - **Strava OAuth callback:** `api/auth/strava/callback.ts` — exchanges OAuth code for tokens **on the server**, then establishes your app session.
 - **Strava actions (refresh, disconnect, sync, etc.):** `api/strava/[action].ts` — dynamic dispatch pattern for related Strava operations.
 - **Strava webhook ingress:** `api/strava/webhook.ts` — asynchronous, signature-oriented endpoint (different failure modes than user clicks).
-- **Challenges collection & sub-resources:** `api/challenges/index.ts`, `api/challenges/[id]/index.ts`, `api/challenges/user/[userId]/index.ts`, `api/challenges/taunts.ts` — REST-ish grouping by resource.
+- **Challenges collection & sub-resources:** `api/challenges/index.ts` (the collection, plus `?id=` for a single challenge), `api/challenges/user/[userId]/index.ts`, `api/challenges/taunts.ts` — REST-ish grouping by resource. Single-challenge reads fold into the collection handler rather than getting their own file, because Vercel's Hobby plan caps the project at 12 functions and it already sits at 12.
 - **User:** `api/user/index.ts`
 - **Web Push:** `api/push/[action].ts` — subscribe/unsubscribe/test channels.
 
@@ -165,8 +165,8 @@ The **`server/`** directory is **not** another deployable — it is **libraries*
 ### B8. Database & migrations
 
 - **Schema (source of truth):** `prisma/schema.prisma` — models like `User`, `Challenge`, `Participation`, `Session`, `PushSubscription`, etc.
-- **Prisma client usage from the app:** `server/prisma.ts`; older/shared references may appear in `src/lib/db.ts` (know which runtime you are in — browser vs Node).
-- **Operational docs:** `docs/DATABASE_SETUP.md`, `docs/DATABASE_VERCEL.md` — how to provision and connect (especially pooled vs direct URLs).
+- **Prisma client usage:** `server/prisma.ts` only. The browser never touches Prisma — know which runtime you are in.
+- **Operational docs:** `docs/DEPLOYMENT.md` — how to provision and connect (especially pooled vs direct URLs).
 
 **Engineering idea:** **Migrations** are part of your deploy story — `vercel.json` build runs Prisma migrate/deploy so schema and code stay aligned.
 
@@ -176,7 +176,7 @@ The **`server/`** directory is **not** another deployable — it is **libraries*
 - **Ongoing Strava operations:** `api/strava/[action].ts` + `server/stravaHandlers.ts` — refresh, sync, disconnect patterns.
 - **Webhook endpoint:** `api/strava/webhook.ts` + `server/stravaWebhookProcessor.ts` — asynchronous updates when Strava notifies you.
 - **Webhook registration script (ops):** `scripts/register-strava-webhook.mjs` — automation that is not part of the user-facing bundle.
-- **Strava submission / review docs:** `docs/STRAVA_SUBMISSION.md`, `docs/STRAVA_REVIEW.md`, `docs/STRAVA_WEBHOOK.md` — partner-facing and operator-facing knowledge.
+- **Strava submission / compliance docs:** `docs/STRAVA_SUBMISSION.md`, `docs/STRAVA_COMPLIANCE.md`, `docs/STRAVA_WEBHOOK.md` — partner-facing and operator-facing knowledge.
 
 **Engineering idea:** **OAuth** and **webhooks** are different species — OAuth is interactive; webhooks must be **verified**, **idempotent**, and safe under **retries**.
 
@@ -213,8 +213,8 @@ The **`server/`** directory is **not** another deployable — it is **libraries*
 
 - **README:** project overview, env vars, commands — first file a newcomer reads.
 - **Architecture index:** `docs/ARCHITECTURE.md`
-- **Deploy & domain:** `docs/DEPLOY_INSTRUCTIONS.md`, `docs/VERCEL_DOMAIN.md`
-- **Audit trail of refactors:** `docs/AUDIT_CHANGES.md`
+- **Deploy & domain:** `docs/DEPLOYMENT.md`
+- **Audit trail of refactors:** `git log` — the commit history, not a hand-maintained changelog. A doc that restates what changed rots the moment someone forgets to update it; the history cannot.
 
 ---
 
@@ -317,7 +317,7 @@ Suggested order for **self-study** (adjust to your curiosity):
 6. **`api/challenges/index.ts`** + **`server/challengeLifecycle.ts`** — see how HTTP stays thin.
 7. **`src/components/Race/RaceView.tsx`** + **`src/services/challengeService.ts`** — vertical slice from UI to API.
 8. **`api/strava/webhook.ts`** + **`server/stravaWebhookProcessor.ts`** — async integration mindset.
-9. **`docs/AUDIT_CHANGES.md`** — see how incremental refactors are documented.
+9. **`git log --oneline`** — read the commit messages to see how incremental refactors get documented, and why each one happened.
 
 ---
 

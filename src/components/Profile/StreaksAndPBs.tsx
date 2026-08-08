@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Flame, Zap, Route, Timer, Mountain } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { UserStats } from '../../types';
 
 function formatPace(secPerKm: number): string {
@@ -54,65 +55,72 @@ interface StreaksAndPBsProps {
 }
 
 const StreaksAndPBs: React.FC<StreaksAndPBsProps> = ({ stats, errorMessage }) => {
+  const { t } = useTranslation();
   const current = stats?.streaks.current;
   const longest = stats?.streaks.longest;
   const longestKm = stats?.personalBests.longestActivityKm;
   const paceSecPerKm = stats?.personalBests.fastestPaceSecPerKm;
 
+  const dayLabel = (n: number | null | undefined) =>
+    n == null ? undefined : n === 1 ? t('common.day') : t('common.days');
+
   return (
-    <section aria-label="Streaks and personal bests">
+    <section aria-label={t('profile.streaks.title')}>
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-          Streaks &amp; Personal Bests
+          {t('profile.streaks.title')}
         </h2>
         {errorMessage ? (
           <span className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded-full">
-            Error
+            {t('common.error')}
           </span>
         ) : !stats ? (
           <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
-            Loading…
+            {t('common.loading')}
           </span>
         ) : null}
       </div>
+      {/* These are computed from the activity cache, which only reaches back a week.
+          Without saying so, a "longest streak" of 4 reads as an all-time record. */}
+      {stats != null && !errorMessage && (
+        <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">
+          {t('profile.streaks.retentionNote')}
+        </p>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <BentoCard
           icon={<Flame className="w-4 h-4" />}
-          label="Current streak"
+          label={t('profile.streaks.currentStreak')}
           value={current != null ? String(current) : undefined}
-          sub={current === 1 ? 'day' : current != null ? 'days' : undefined}
+          sub={dayLabel(current)}
           delay={0}
         />
         <BentoCard
           icon={<Zap className="w-4 h-4" />}
-          label="Longest streak"
+          label={t('profile.streaks.longestStreak')}
           value={longest != null ? String(longest) : undefined}
-          sub={longest === 1 ? 'day' : longest != null ? 'days' : undefined}
+          sub={dayLabel(longest)}
           delay={0.04}
         />
         <BentoCard
           icon={<Route className="w-4 h-4" />}
-          label="Longest activity"
+          label={t('profile.streaks.longestActivity')}
           value={longestKm != null ? longestKm.toFixed(1) : undefined}
-          sub={longestKm != null ? 'km' : undefined}
+          sub={longestKm != null ? t('common.km') : undefined}
           delay={0.08}
         />
         <BentoCard
           icon={<Timer className="w-4 h-4" />}
-          label="Fastest pace"
+          label={t('profile.streaks.fastestPace')}
           value={paceSecPerKm != null ? formatPace(paceSecPerKm) : undefined}
-          sub={paceSecPerKm != null ? 'min/km (running)' : undefined}
+          sub={paceSecPerKm != null ? t('profile.streaks.paceUnit') : undefined}
           delay={0.12}
         />
         <BentoCard
           icon={<Mountain className="w-4 h-4" />}
-          label="Best elevation day"
-          value={
-            stats == null
-              ? undefined
-              : '—'
-          }
-          sub={stats != null ? 'Per-activity elevation not stored yet' : undefined}
+          label={t('profile.streaks.bestElevationDay')}
+          value={stats == null ? undefined : '—'}
+          sub={stats != null ? t('profile.streaks.elevationNotStored') : undefined}
           delay={0.16}
         />
       </div>

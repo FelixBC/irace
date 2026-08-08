@@ -7,7 +7,7 @@ import {
   getAccessExpiresAtMs,
   getAccessToken as readAccessToken,
   getRefreshToken as readRefreshToken,
-  setAccessTokenOnly,
+  setAuthTokens,
 } from './sessionStore';
 
 export { getAccessToken, getRefreshToken } from './sessionStore';
@@ -65,7 +65,7 @@ export async function refreshAccessIfNeeded(): Promise<void> {
     }
     try {
       const data = await parseJsonResponse(res, authRefreshResponseSchema);
-      setAccessTokenOnly(data.accessToken, data.expiresIn);
+      setAuthTokens(data.accessToken, data.refreshToken, data.expiresIn);
     } catch (e) {
       clearAuthTokens();
       throw e;

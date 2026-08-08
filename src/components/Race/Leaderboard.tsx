@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, Medal, Award } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { RaceTrack, Sport } from '../../types';
 
 interface LeaderboardProps {
@@ -18,6 +19,8 @@ const sportConfig: Record<Sport, { icon: string; color: string }> = {
 };
 
 const Leaderboard: React.FC<LeaderboardProps> = ({ raceTracks }) => {
+  const { t } = useTranslation();
+
   const getRankIcon = (rank: number) => {
     switch (rank) {
       case 1:
@@ -39,10 +42,10 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ raceTracks }) => {
     >
       <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2 flex items-center">
         <Trophy className="w-5 h-5 text-yellow-500 mr-2" />
-        Leaderboard
+        {t('race.leaderboard.title')}
       </h3>
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">
-        Progress shown only to participants in this challenge, per your consent when joining.
+        {t('race.leaderboard.consentNote')}
       </p>
 
       <div className="space-y-6">
@@ -51,7 +54,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ raceTracks }) => {
             <div className="flex items-center space-x-2 mb-3">
               <span className="text-lg">{sportConfig[track.sport].icon}</span>
               <h4 className={`font-medium capitalize ${sportConfig[track.sport].color}`}>
-                {track.sport}
+                {t(`sports.${track.sport}` as const)}
               </h4>
             </div>
 
@@ -70,7 +73,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ raceTracks }) => {
                   <img
                     src={
                       participant.user.image ||
-                      `https://ui-avatars.com/api/?name=${encodeURIComponent(participant.user.name || 'User')}&size=64&background=2563EB&color=fff`
+                      `https://ui-avatars.com/api/?name=${encodeURIComponent(participant.user.name || t('common.user'))}&size=64&background=2563EB&color=fff`
                     }
                     alt={participant.user.name}
                     className="w-8 h-8 rounded-full object-cover"
@@ -92,7 +95,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ raceTracks }) => {
               ))}
 
               {track.participants.length === 0 && (
-                <p className="text-sm text-gray-500 dark:text-gray-400 italic">No participants yet</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400 italic">{t('race.leaderboard.noParticipants')}</p>
               )}
             </div>
           </div>

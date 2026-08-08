@@ -39,7 +39,7 @@ function App() {
                   <Suspense fallback={<RouteFallback />}>
                     <Routes>
                       <Route path="/" element={<LandingPage />} />
-                      <Route path="/race/:challengeId" element={<RaceView />} />
+                      <Route path="/race/:inviteCode" element={<RaceView />} />
                       <Route path="/join/:inviteCode" element={<JoinChallenge />} />
                       <Route path="/create" element={<CreateChallenge />} />
                       <Route path="/profile" element={<ProfilePage />} />

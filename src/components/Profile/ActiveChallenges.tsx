@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Plus } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Challenge, Sport } from '../../types';
 
 const SPORT_ICONS: Partial<Record<Sport, string>> = {
@@ -38,16 +39,18 @@ interface ActiveChallengesProps {
   loading: boolean;
 }
 
-const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading }) => (
-  <section aria-label="Active challenges">
+const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading }) => {
+  const { t } = useTranslation();
+  return (
+  <section aria-label={t('profile.activeChallenges.title')}>
     <div className="flex items-center justify-between mb-3">
-      <h2 className="text-base font-semibold text-gray-900 dark:text-white">Active Challenges</h2>
+      <h2 className="text-base font-semibold text-gray-900 dark:text-white">{t('profile.activeChallenges.title')}</h2>
       <Link
         to="/create"
         className="inline-flex items-center gap-1 text-xs font-medium text-brand dark:text-brand-light hover:underline"
       >
         <Plus className="w-3.5 h-3.5" />
-        New
+        {t('profile.activeChallenges.new')}
       </Link>
     </div>
 
@@ -62,10 +65,10 @@ const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading
       {!loading && challenges.length === 0 && (
         <div className="rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-8 text-center">
           <p className="text-sm font-medium text-gray-900 dark:text-white mb-1">
-            No active challenges
+            {t('profile.activeChallenges.empty')}
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-            Race a friend to fill this in.
+            {t('profile.activeChallenges.emptyHint')}
           </p>
           <div className="flex flex-wrap gap-2 justify-center">
             <Link
@@ -73,13 +76,13 @@ const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-medium transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              Create challenge
+              {t('profile.activeChallenges.createChallenge')}
             </Link>
             <Link
               to="/my-challenges"
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs font-medium transition-colors"
             >
-              Browse invites
+              {t('profile.activeChallenges.browseInvites')}
             </Link>
           </div>
         </div>
@@ -99,15 +102,13 @@ const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading
               transition={{ delay: i * 0.04 }}
             >
               <Link
-                to={`/race/${c.id}`}
+                to={`/race/${c.inviteCode}`}
                 className="flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-brand dark:hover:border-brand hover:shadow-sm transition-all group"
               >
-                {/* Sport icons */}
                 <div className="w-10 h-10 rounded-lg bg-brand-faint dark:bg-brand/20 flex items-center justify-center text-lg shrink-0">
                   <span aria-hidden="true">{SPORT_ICONS[sports[0]] ?? '🏆'}</span>
                 </div>
 
-                {/* Info */}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-gray-900 dark:text-white truncate mb-1.5">
                     {c.name}
@@ -123,14 +124,13 @@ const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading
                       {Math.round(progress)}%
                     </span>
                     <span className="text-[10px] text-gray-500 dark:text-gray-400">
-                      {left === 0 ? 'Ends today' : `${left}d left`}
+                      {left === 0 ? t('profile.activeChallenges.endsToday') : t('profile.activeChallenges.daysLeft', { days: left })}
                     </span>
                   </div>
                 </div>
 
-                {/* Rank — TODO(backend): finishPosition not in list endpoint */}
                 <div className="text-right shrink-0">
-                  <div className="text-xs text-gray-400 dark:text-gray-500">Rank</div>
+                  <div className="text-xs text-gray-400 dark:text-gray-500">{t('profile.activeChallenges.rank')}</div>
                   <div className="text-sm font-bold text-gray-300 dark:text-gray-600">—</div>
                 </div>
 
@@ -141,6 +141,7 @@ const ActiveChallenges: React.FC<ActiveChallengesProps> = ({ challenges, loading
         })}
     </div>
   </section>
-);
+  );
+};
 
 export default ActiveChallenges;

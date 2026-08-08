@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { MessageSquare } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { ChallengeService } from '../../services/challengeService';
 import { useAuth } from '../../context/AuthContext';
 
@@ -17,6 +18,7 @@ export const TauntsPanel: React.FC<{ inviteCode: string; pollMs?: number }> = ({
   inviteCode,
   pollMs = 20000,
 }) => {
+  const { t } = useTranslation();
   const { isConnectedToStrava } = useAuth();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [taunts, setTaunts] = useState<Taunt[]>([]);
@@ -33,11 +35,11 @@ export const TauntsPanel: React.FC<{ inviteCode: string; pollMs?: number }> = ({
       setTaunts(Array.isArray(data.taunts) ? data.taunts : []);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load taunts');
+      setError(e instanceof Error ? e.message : t('race.taunts.loadFailed'));
     } finally {
       setIsLoading(false);
     }
-  }, [inviteCode]);
+  }, [inviteCode, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +63,7 @@ export const TauntsPanel: React.FC<{ inviteCode: string; pollMs?: number }> = ({
       await ChallengeService.sendTaunt(inviteCode, presetKey);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to send taunt');
+      setError(e instanceof Error ? e.message : t('race.taunts.sendFailed'));
     } finally {
       setIsSending(false);
     }
@@ -75,10 +77,10 @@ export const TauntsPanel: React.FC<{ inviteCode: string; pollMs?: number }> = ({
     >
       <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2 flex items-center">
         <MessageSquare className="w-5 h-5 text-gray-700 dark:text-gray-300 mr-2" />
-        Taunts
+        {t('race.taunts.title')}
       </h3>
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-        Preset messages only. Keep it competitive.
+        {t('race.taunts.subtitle')}
       </p>
 
       {error && (
@@ -99,33 +101,33 @@ export const TauntsPanel: React.FC<{ inviteCode: string; pollMs?: number }> = ({
           </button>
         ))}
         {presets.length === 0 && !isLoading && (
-          <span className="text-sm text-gray-500 dark:text-gray-400">No presets available.</span>
+          <span className="text-sm text-gray-500 dark:text-gray-400">{t('race.taunts.noPresets')}</span>
         )}
       </div>
 
       <div className="space-y-2 max-h-64 overflow-auto pr-1">
         {isLoading ? (
-          <div className="text-sm text-gray-500 dark:text-gray-400">Loading…</div>
+          <div className="text-sm text-gray-500 dark:text-gray-400">{t('common.loading')}</div>
         ) : taunts.length === 0 ? (
-          <div className="text-sm text-gray-500 dark:text-gray-400 italic">No taunts yet.</div>
+          <div className="text-sm text-gray-500 dark:text-gray-400 italic">{t('race.taunts.noTaunts')}</div>
         ) : (
-          taunts.map((t) => (
-            <div key={t.id} className="flex items-start space-x-3 p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800">
+          taunts.map((taunt) => (
+            <div key={taunt.id} className="flex items-start space-x-3 p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800">
               <img
                 src={
-                  t.user.image ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(t.user.name || 'User')}&size=64&background=111827&color=fff`
+                  taunt.user.image ||
+                  `https://ui-avatars.com/api/?name=${encodeURIComponent(taunt.user.name || t('common.user'))}&size=64&background=111827&color=fff`
                 }
-                alt={t.user.name || 'User'}
+                alt={taunt.user.name || t('common.user')}
                 className="w-8 h-8 rounded-full object-cover"
               />
               <div className="min-w-0">
                 <div className="text-sm">
-                  <span className="font-medium text-gray-900 dark:text-white">{t.user.name || 'User'}</span>{' '}
-                  <span className="text-gray-700 dark:text-gray-300">{t.text}</span>
+                  <span className="font-medium text-gray-900 dark:text-white">{taunt.user.name || t('common.user')}</span>{' '}
+                  <span className="text-gray-700 dark:text-gray-300">{taunt.text}</span>
                 </div>
                 <div className="text-xs text-gray-400 dark:text-gray-500">
-                  {new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {new Date(taunt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </div>
               </div>
             </div>

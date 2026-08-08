@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { getStravaCallbackUrl } from '../../config/urls';
 
 /**
@@ -8,6 +9,7 @@ import { getStravaCallbackUrl } from '../../config/urls';
  * If we see `code`, forward to the server callback; never put client_secret in the browser.
  */
 const AuthCallback: React.FC = () => {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -33,21 +35,21 @@ const AuthCallback: React.FC = () => {
       return;
     }
 
-    setError('No OAuth data received. Use “Connect Strava” from the home page.');
-  }, [searchParams, navigate]);
+    setError(t('auth.noOauthData'));
+  }, [searchParams, navigate, t]);
 
   if (error) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 px-4">
         <div className="text-center max-w-md">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Authentication</h2>
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">{t('auth.title')}</h2>
           <p className="text-gray-600 dark:text-gray-300 mb-6">{error}</p>
           <button
             type="button"
             onClick={() => navigate('/')}
             className="bg-brand hover:bg-brand-hover text-white px-6 py-2 rounded-lg font-medium transition-colors"
           >
-            Go home
+            {t('common.goHome')}
           </button>
         </div>
       </div>
@@ -58,8 +60,8 @@ const AuthCallback: React.FC = () => {
     <div className="min-h-screen flex items-center justify-center">
       <div className="text-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto mb-4" />
-        <p className="text-gray-600">Connecting to Strava…</p>
-        <p className="text-sm text-gray-500 mt-2">Securing your session on our servers</p>
+        <p className="text-gray-600">{t('auth.connectingToStrava')}</p>
+        <p className="text-sm text-gray-500 mt-2">{t('auth.securingSession')}</p>
       </div>
     </div>
   );

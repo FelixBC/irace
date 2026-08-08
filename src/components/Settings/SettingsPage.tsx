@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Bell, Shield, ExternalLink, LogOut, Settings } from 'lucide-react';
+import { Bell, Shield, ExternalLink, LogOut, Settings, Languages, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { getStravaAuthUrl } from '../../services/stravaService';
 import { API_BASE_URL } from '../../config/api';
@@ -12,14 +13,20 @@ import {
 } from '../../lib/pushNotifications';
 import { getSessionToken } from '../../lib/apiClient';
 import { createLogger } from '../../lib/logger';
+import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '../../i18n';
 
 type PushUiState = 'unsupported' | 'denied' | 'off' | 'on';
 
 const log = createLogger('settings');
 
 const SettingsPage: React.FC = () => {
-  const { user, logout, isConnectedToStrava, disconnectStrava } = useAuth();
+  const { t, i18n } = useTranslation();
+  const { user, logout, isConnectedToStrava, disconnectStrava, deleteAccount } = useAuth();
   const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [stravaActionError, setStravaActionError] = useState<string | null>(null);
   const [pushUiState, setPushUiState] = useState<PushUiState>('unsupported');
   const [pushBusy, setPushBusy] = useState(false);
@@ -52,12 +59,14 @@ const SettingsPage: React.FC = () => {
     );
   }
 
+  const currentLang = (i18n.resolvedLanguage ?? i18n.language ?? 'en').slice(0, 2) as SupportedLanguage;
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 transition-colors">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex items-center gap-3 mb-6">
           <Settings className="w-6 h-6 text-brand" />
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Settings</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{t('settings.title')}</h1>
         </div>
 
         <motion.div
@@ -65,20 +74,41 @@ const SettingsPage: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           className="space-y-4"
         >
+          {/* Language */}
+          <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center space-x-3 min-w-0">
+                <Languages className="w-5 h-5 text-gray-600 dark:text-gray-400 shrink-0" />
+                <div>
+                  <p className="font-medium text-gray-900 dark:text-white">{t('settings.languageTitle')}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{t('settings.languageDescription')}</p>
+                </div>
+              </div>
+              <select
+                value={currentLang}
+                onChange={(e) => void i18n.changeLanguage(e.target.value)}
+                className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-gray-100 dark:[color-scheme:dark]"
+              >
+                {SUPPORTED_LANGUAGES.map((lng) => (
+                  <option key={lng} value={lng}>
+                    {lng === 'en' ? t('language.english') : t('language.spanish')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           {/* Push Notifications */}
           <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center space-x-3 min-w-0">
                 <Bell className="w-5 h-5 text-gray-600 dark:text-gray-400 shrink-0" />
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-white">Push notifications</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{t('settings.pushTitle')}</p>
                   <p className="text-sm text-gray-600 dark:text-gray-300">
-                    {pushUiState === 'unsupported' &&
-                      'Not configured for this build (add VITE_VAPID_PUBLIC_KEY).'}
-                    {pushUiState === 'denied' &&
-                      'Blocked in browser settings — enable notifications for this site.'}
-                    {(pushUiState === 'off' || pushUiState === 'on') &&
-                      'Challenge updates and nudges in your browser.'}
+                    {pushUiState === 'unsupported' && t('settings.pushUnsupported')}
+                    {pushUiState === 'denied' && t('settings.pushDenied')}
+                    {(pushUiState === 'off' || pushUiState === 'on') && t('settings.pushDescription')}
                   </p>
                 </div>
               </div>
@@ -96,7 +126,7 @@ const SettingsPage: React.FC = () => {
                   disabled={pushBusy || pushUiState === 'unsupported' || pushUiState === 'denied'}
                   onChange={async (e) => {
                     const token = getSessionToken();
-                    if (!token) { setPushMessage('Sign in to enable notifications.'); return; }
+                    if (!token) { setPushMessage(t('settings.pushSignInRequired')); return; }
                     setPushBusy(true);
                     setPushMessage(null);
                     try {
@@ -104,15 +134,13 @@ const SettingsPage: React.FC = () => {
                         const perm = await Notification.requestPermission();
                         if (perm !== 'granted') {
                           setPushUiState('denied');
-                          setPushMessage('Notifications were blocked.');
+                          setPushMessage(t('settings.pushBlocked'));
                           return;
                         }
                         const ok = await enableWebPush(token, API_BASE_URL);
                         setPushUiState(ok ? 'on' : 'off');
                         if (!ok) {
-                          setPushMessage(
-                            'Could not subscribe. Check VAPID env vars and run DB migrations.'
-                          );
+                          setPushMessage(t('settings.pushSubscribeFailed'));
                         }
                       } else {
                         await disableWebPush(token, API_BASE_URL);
@@ -120,7 +148,7 @@ const SettingsPage: React.FC = () => {
                       }
                     } catch (pushToggleError) {
                       log.error('push toggle failed', pushToggleError);
-                      setPushMessage('Something went wrong.');
+                      setPushMessage(t('settings.pushGenericError'));
                       setPushUiState('off');
                     } finally {
                       setPushBusy(false);
@@ -139,7 +167,7 @@ const SettingsPage: React.FC = () => {
             {pushMessage && <p className="text-sm text-red-600">{pushMessage}</p>}
             {import.meta.env.DEV && isWebPushConfigured() && (
               <div className="flex flex-wrap gap-2 items-center">
-                <span className="text-xs text-gray-500 dark:text-gray-400">Dev only:</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">{t('settings.devOnly')}</span>
                 <motion.button
                   type="button"
                   whileHover={{ scale: 1.03 }}
@@ -152,17 +180,17 @@ const SettingsPage: React.FC = () => {
                     setPushMessage(null);
                     try {
                       const r = await sendTestPushNotification(token, API_BASE_URL);
-                      if (!r.ok) setPushMessage(r.error || 'Test failed');
+                      if (!r.ok) setPushMessage(r.error || t('settings.pushTestFailed'));
                     } catch (testPushError) {
                       log.error('test push request failed', testPushError);
-                      setPushMessage('Test request failed');
+                      setPushMessage(t('settings.pushTestRequestFailed'));
                     } finally {
                       setPushBusy(false);
                     }
                   }}
                   className="text-xs px-3 py-1.5 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
                 >
-                  Send test notification
+                  {t('settings.sendTestNotification')}
                 </motion.button>
               </div>
             )}
@@ -174,14 +202,14 @@ const SettingsPage: React.FC = () => {
               <div className="flex items-center space-x-3">
                 <Shield className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-white">Profile privacy</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-300">Control who can see your profile</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{t('settings.privacyTitle')}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{t('settings.privacyDescription')}</p>
                 </div>
               </div>
               <select className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-gray-100 dark:[color-scheme:dark]">
-                <option>Public</option>
-                <option>Friends Only</option>
-                <option>Private</option>
+                <option>{t('settings.privacyPublic')}</option>
+                <option>{t('settings.privacyFriendsOnly')}</option>
+                <option>{t('settings.privacyPrivate')}</option>
               </select>
             </div>
           </div>
@@ -192,9 +220,9 @@ const SettingsPage: React.FC = () => {
               <div className="flex items-center space-x-3 min-w-0">
                 <ExternalLink className="w-5 h-5 text-gray-600 dark:text-gray-400 shrink-0" />
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-white">Strava connection</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{t('settings.stravaTitle')}</p>
                   <p className="text-sm text-gray-600 dark:text-gray-300">
-                    {isConnectedToStrava ? 'Connected' : 'Not connected'}
+                    {isConnectedToStrava ? t('settings.stravaConnected') : t('settings.stravaNotConnected')}
                   </p>
                 </div>
               </div>
@@ -212,16 +240,14 @@ const SettingsPage: React.FC = () => {
                       await disconnectStrava();
                     } catch (disconnectError) {
                       log.error('disconnect strava failed', disconnectError);
-                      setStravaActionError(
-                        'Disconnect failed. You can also remove the app in Strava settings.'
-                      );
+                      setStravaActionError(t('settings.disconnectFailed'));
                     } finally {
                       setIsDisconnecting(false);
                     }
                   }}
                   className="px-4 py-2 rounded-lg font-medium bg-red-600 hover:bg-red-700 text-white disabled:opacity-60 shrink-0"
                 >
-                  {isDisconnecting ? 'Disconnecting…' : 'Disconnect'}
+                  {isDisconnecting ? t('settings.disconnecting') : t('settings.disconnect')}
                 </motion.button>
               ) : (
                 <motion.button
@@ -234,16 +260,16 @@ const SettingsPage: React.FC = () => {
                     window.location.href = getStravaAuthUrl('/settings');
                   }}
                   className="focus:outline-none focus:ring-2 focus:ring-strava-orange focus:ring-offset-2 rounded-md shrink-0"
-                  aria-label="Connect with Strava"
+                  aria-label={t('header.connectWithStrava')}
                 >
                   <img
                     src="/strava/btn_strava_connect_with_orange.svg"
-                    alt="Connect with Strava"
+                    alt={t('header.connectWithStrava')}
                     className="h-10 w-auto dark:hidden"
                   />
                   <img
                     src="/strava/btn_strava_connect_with_white.svg"
-                    alt="Connect with Strava"
+                    alt={t('header.connectWithStrava')}
                     className="h-10 w-auto hidden dark:block"
                   />
                 </motion.button>
@@ -251,14 +277,14 @@ const SettingsPage: React.FC = () => {
             </div>
             {isConnectedToStrava && (
               <p className="text-xs text-gray-500">
-                Manage or revoke access in{' '}
+                {t('settings.manageInStrava')}{' '}
                 <a
                   href="https://www.strava.com/settings/apps"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-bold underline text-strava-orange"
                 >
-                  Strava → Settings → My Apps
+                  {t('settings.stravaMyApps')}
                 </a>
                 .
               </p>
@@ -272,8 +298,8 @@ const SettingsPage: React.FC = () => {
               <div className="flex items-center space-x-3">
                 <LogOut className="w-5 h-5 text-red-600" />
                 <div>
-                  <p className="font-medium text-red-900 dark:text-red-200">Sign out</p>
-                  <p className="text-sm text-red-600 dark:text-red-400">Sign out of your account</p>
+                  <p className="font-medium text-red-900 dark:text-red-200">{t('settings.signOutTitle')}</p>
+                  <p className="text-sm text-red-600 dark:text-red-400">{t('settings.signOutDescription')}</p>
                 </div>
               </div>
               <motion.button
@@ -283,12 +309,103 @@ const SettingsPage: React.FC = () => {
                 onClick={logout}
                 className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors"
               >
-                Sign out
+                {t('settings.signOut')}
               </motion.button>
+            </div>
+          </div>
+
+          {/* Delete account */}
+          <div className="bg-white dark:bg-gray-900 rounded-xl border border-red-300 dark:border-red-900/70 p-4 sm:p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-start space-x-3">
+                <Trash2 className="w-5 h-5 text-red-700 mt-0.5" />
+                <div>
+                  <p className="font-medium text-red-900 dark:text-red-200">{t('settings.deleteAccountTitle')}</p>
+                  <p className="text-sm text-red-700 dark:text-red-300 mt-1">{t('settings.deleteAccountDescription')}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteOpen(true);
+                  setDeleteError(null);
+                  setDeleteConfirmText('');
+                }}
+                className="shrink-0 bg-red-700 hover:bg-red-800 text-white px-4 py-2 rounded-lg transition-colors"
+              >
+                {t('settings.deleteAccountButton')}
+              </button>
             </div>
           </div>
         </motion.div>
       </div>
+
+      {deleteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => {
+            if (!isDeleting) setDeleteOpen(false);
+          }}
+        >
+          <div
+            className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 max-w-md w-full p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+              {t('settings.deleteAccountConfirmTitle')}
+            </h2>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
+              {t('settings.deleteAccountConfirmBody')}
+            </p>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
+              {t('settings.deleteAccountConfirmInput')}
+            </label>
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              autoFocus
+              disabled={isDeleting}
+              className="w-full px-3 py-2 mb-4 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+            />
+            {deleteError && <p className="text-sm text-red-600 mb-3">{deleteError}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(false)}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-lg text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-60"
+              >
+                {t('settings.deleteAccountCancel')}
+              </button>
+              <button
+                type="button"
+                disabled={
+                  isDeleting ||
+                  deleteConfirmText.trim().toUpperCase() !== 'DELETE' &&
+                    deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR'
+                }
+                onClick={async () => {
+                  setIsDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    await deleteAccount();
+                  } catch (deleteAccountError) {
+                    log.error('delete account failed', deleteAccountError);
+                    setDeleteError(t('settings.deleteAccountFailed'));
+                    setIsDeleting(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 disabled:bg-red-300 disabled:cursor-not-allowed text-white"
+              >
+                {isDeleting ? t('settings.deleting') : t('settings.deleteAccountConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

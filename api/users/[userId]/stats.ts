@@ -6,6 +6,7 @@ import { getUsersStatsUserId } from '../../../server/vercelQuery.js';
 import { resolveBearerUserId } from '../../../server/authSession.js';
 import { sendJsonError } from '../../../server/apiHelpers.js';
 import { applyCors } from '../../../server/cors.js';
+import { RETENTION_DAYS } from '../../../server/stravaLedger.js';
 
 const log = createLogger('users/stats');
 
@@ -65,7 +66,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!sessionUserId) return sendJsonError(res, 401, 'Unauthorized');
     if (sessionUserId !== userId) return sendJsonError(res, 403, 'Forbidden');
 
-    const [user, activities, participations] = await Promise.all([
+    /* `Activity` is a 7-day cache — the retention job deletes anything older, per the
+       Strava API Policy. Anything that must outlive that window is derived from data we
+       are allowed to keep: challenge participation, and an opaque count of activities
+       credited. See server/stravaLedger.ts. */
+    const [user, activities, completed, allParticipations, countedActivities] = await Promise.all([
       prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
       prisma.activity.findMany({
         where: { userId },
@@ -76,7 +81,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         where: { userId, status: 'COMPLETED' },
         select: { finishPosition: true },
       }),
+      prisma.participation.findMany({
+        where: { userId },
+        select: { currentDistance: true, finalDistance: true, status: true },
+      }),
+      prisma.syncedActivityRef.count({ where: { userId } }),
     ]);
+    const participations = completed;
 
     // Streaks
     const daySet = new Set(activities.map(a => dateKey(a.date)));
@@ -99,9 +110,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       else if (a.date >= lastMonday && a.date <= lastSundayEnd) lastWeekDist += a.distance;
     }
 
-    // Lifetime stats
-    const totalDistanceKm = activities.reduce((s, a) => s + a.distance, 0);
-    const totalTimeSeconds = activities.reduce((s, a) => s + a.duration, 0);
+    /* Challenge totals, not lifetime Strava totals. Distance comes from participation
+       rows we retain, so this survives the cache purge; time and elevation cannot be
+       reconstructed once per-activity detail is gone and are reported as null rather
+       than as a seven-day figure wearing a lifetime label. */
+    const totalDistanceKm = allParticipations.reduce(
+      (sum, p) => sum + Number(p.finalDistance ?? p.currentDistance ?? 0),
+      0
+    );
     const sportBreakdown: Record<string, number> = {};
     for (const a of activities) {
       sportBreakdown[a.sport] = (sportBreakdown[a.sport] ?? 0) + a.distance;
@@ -117,8 +133,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ? Math.min(...runActivities.map(a => a.duration / a.distance))
         : null;
 
-    // Heatmap — last 365 days
-    const cutoff = new Date(Date.now() - 365 * 86_400_000);
+    /* Bounded by retention, not by taste: activities older than the window no longer
+       exist, so asking for 365 days would render a year of empty cells as if the athlete
+       had done nothing. */
+    const cutoff = new Date(Date.now() - RETENTION_DAYS * 86_400_000);
     const byDay = new Map<string, { distance: number; count: number }>();
     for (const a of activities) {
       if (a.date < cutoff) continue;
@@ -136,13 +154,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(200).json({
       memberSince: user?.createdAt?.toISOString() ?? null,
+      /* Lets the UI say which window a number covers instead of implying "all time". */
+      retentionDays: RETENTION_DAYS,
       streaks: { current, longest, hoursUntilLost: null },
       weeklyStats: { distance: weekDist, distanceLastWeek: lastWeekDist },
       lifetimeStats: {
         totalDistanceKm,
-        totalTimeSeconds,
-        totalActivities: activities.length,
-        totalElevationM: 0,
+        totalTimeSeconds: null,
+        totalActivities: countedActivities,
+        totalElevationM: null,
         sportBreakdown,
       },
       personalBests: { longestActivityKm, fastestPaceSecPerKm },
@@ -151,8 +171,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (error) {
     log.error('stats fetch failed', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return sendJsonError(res, 500, 'Failed to fetch stats', message);
+    return sendJsonError(res, 500, 'Failed to fetch stats');
   } finally {
     await prisma.$disconnect().catch(() => {});
   }

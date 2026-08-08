@@ -2,13 +2,14 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useR
 import { motion } from 'framer-motion';
 import { Share2, RefreshCw, Users, Clock, AlertCircle, Trophy } from 'lucide-react';
 import { useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import RaceTrack from './RaceTrack';
 import ActivityFeed from './ActivityFeed';
 import Leaderboard from './Leaderboard';
 import TauntsPanel from './TauntsPanel';
 import { Challenge, RaceTrack as RaceTrackType, Sport, ParticipantProgress, User, Activity, ChallengeType, ChallengeStatus, ChallengeParticipant } from '../../types';
 import { ChallengeService } from '../../services/challengeService';
-import { createStravaDataService, RealTimeStravaData } from '../../services/stravaDataService';
+import { fetchRecentStravaActivities, type RecentStravaPayload } from '../../services/stravaProxy';
 import { useAuth } from '../../context/AuthContext';
 import { differenceInMinutes, format } from 'date-fns';
 import { getMainAppUrl } from '../../config/urls';
@@ -17,6 +18,9 @@ import { createLogger } from '../../lib/logger';
 const log = createLogger('raceView');
 
 const DEMO_ROUTE_ID = 'demo-challenge';
+
+/** Shortest gap between unprompted syncs of the same challenge. */
+const AUTO_SYNC_THROTTLE_MS = 5 * 60 * 1000;
 const DEMO_PARTICIPANT_COUNT = 3;
 
 function isDemoChallengeId(id: string | undefined): boolean {
@@ -85,11 +89,11 @@ function getDemoActivityFeed(): { activities: Activity[]; user: User } {
   return { activities, user };
 }
 
-function buildDemoChallenge(): Challenge {
+function buildDemoChallenge(demoName: string): Challenge {
   const end = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   return {
     id: DEMO_ROUTE_ID,
-    name: 'Demo Challenge',
+    name: demoName,
     description: 'A demo fitness challenge with running and cycling',
     sports: [Sport.RUNNING, Sport.CYCLING],
     challengeType: ChallengeType.DISTANCE,
@@ -228,60 +232,61 @@ function buildRealRaceTracks(
 }
 
 const RaceView: React.FC = () => {
-  const { challengeId } = useParams<{ challengeId: string }>();
-  const { user, stravaTokens, isConnectedToStrava } = useAuth();
+  const { t } = useTranslation();
+  const { inviteCode } = useParams<{ inviteCode: string }>();
+  const { user, isConnectedToStrava } = useAuth();
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [raceTracks, setRaceTracks] = useState<RaceTrackType[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [stravaData, setStravaData] = useState<RealTimeStravaData | null>(null);
+  const [stravaData, setStravaData] = useState<RecentStravaPayload | null>(null);
   const [isLoadingStrava, setIsLoadingStrava] = useState(false);
   const [stravaError, setStravaError] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [syncedCount, setSyncedCount] = useState<number | null>(null);
   const challengeRef = useRef<Challenge | null>(null);
   challengeRef.current = challenge;
 
   const loadStravaData = useCallback(async (ch: Challenge) => {
-    if (!stravaTokens || !challengeId || isDemoChallengeId(challengeId)) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode)) return;
 
     setIsLoadingStrava(true);
     setStravaError(null);
 
     try {
-      const stravaService = createStravaDataService(stravaTokens);
-      const data = await stravaService.refreshUserData();
+      const data = await fetchRecentStravaActivities(2);
       setStravaData(data);
       setRaceTracks(buildRealRaceTracks(ch, user?.id, data.activities));
     } catch (error) {
       log.error('Strava data load failed', error);
-      setStravaError(error instanceof Error ? error.message : 'Failed to load Strava data');
+      setStravaError(error instanceof Error ? error.message : t('race.loadingStrava'));
     } finally {
       setIsLoadingStrava(false);
     }
-  }, [stravaTokens, challengeId, user?.id]);
+  }, [inviteCode, user?.id, t]);
 
   // Demo: apply challenge + tracks before paint. Real routes: clear stale demo state here too (same frame).
   useLayoutEffect(() => {
-    if (!challengeId) return;
+    if (!inviteCode) return;
     setStravaData(null);
-    if (isDemoChallengeId(challengeId)) {
-      const dc = buildDemoChallenge();
+    if (isDemoChallengeId(inviteCode)) {
+      const dc = buildDemoChallenge(t('race.demoChallengeName'));
       setChallenge(dc);
       setRaceTracks(buildDemoRaceTracks(dc));
     } else {
       setChallenge(null);
       setRaceTracks([]);
     }
-  }, [challengeId]);
+  }, [inviteCode, t]);
 
   useEffect(() => {
-    if (!challengeId || isDemoChallengeId(challengeId)) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode)) return;
     const loadRealChallenge = async () => {
       try {
-        const realChallenge = await ChallengeService.getChallenge(challengeId);
+        const realChallenge = await ChallengeService.getChallengeByInviteCode(inviteCode);
         if (realChallenge) {
           setChallenge(realChallenge);
         } else {
-          log.error('challenge not found', challengeId);
+          log.error('challenge not found', inviteCode);
           setChallenge(null);
         }
       } catch (error) {
@@ -290,23 +295,59 @@ const RaceView: React.FC = () => {
       }
     };
     void loadRealChallenge();
-  }, [challengeId]);
+  }, [inviteCode]);
 
   // Participant-only tracks (also when Strava is off — avoids overwriting Strava-refined self km).
   useEffect(() => {
-    if (!challengeId || isDemoChallengeId(challengeId) || !challenge) return;
-    if (isConnectedToStrava && stravaTokens) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode) || !challenge) return;
+    if (isConnectedToStrava) return;
     setRaceTracks(buildRealRaceTracks(challenge, user?.id, undefined));
-  }, [challengeId, challenge, user?.id, isConnectedToStrava, stravaTokens]);
+  }, [inviteCode, challenge, user?.id, isConnectedToStrava]);
 
   // Strava path: depend on `challenge?.id` only so changes to other properties don't re-trigger a fetch loop.
   useEffect(() => {
-    if (!challengeId || isDemoChallengeId(challengeId) || !challenge?.id) return;
-    if (!isConnectedToStrava || !stravaTokens) return;
+    if (!inviteCode || isDemoChallengeId(inviteCode) || !challenge?.id) return;
+    if (!isConnectedToStrava) return;
     const ch = challengeRef.current;
     if (!ch) return;
     void loadStravaData(ch);
-  }, [challengeId, challenge?.id, isConnectedToStrava, stravaTokens, loadStravaData]);
+  }, [inviteCode, challenge?.id, isConnectedToStrava, loadStravaData]);
+
+  /* Backfill without waiting for the athlete to press Refresh.
+     The webhook only reports activities recorded after you joined, so someone who joins a
+     challenge already in progress lands on a leaderboard showing them at zero — which
+     reads as "this app is broken", not "sync pending". Throttled per challenge because
+     Strava allows 600 requests per 15 minutes and a full sync is a chain of them; the
+     marker is deliberately sessionStorage, matching where the session lives, so a new tab
+     re-syncs rather than trusting a stale timestamp from another day. */
+  useEffect(() => {
+    if (!inviteCode || isDemoChallengeId(inviteCode) || !challenge?.id) return;
+    if (!isConnectedToStrava || !user?.id) return;
+
+    const marker = `irace.autosync.${challenge.id}`;
+    const last = Number(sessionStorage.getItem(marker) ?? 0);
+    if (Date.now() - last < AUTO_SYNC_THROTTLE_MS) return;
+    sessionStorage.setItem(marker, String(Date.now()));
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const progress = await ChallengeService.syncStravaActivitiesFull(challenge.id);
+        if (cancelled || progress.totalSynced === 0) return;
+        const refreshed = await ChallengeService.getChallengeByInviteCode(inviteCode);
+        if (cancelled || !refreshed) return;
+        setChallenge(refreshed);
+      } catch (error) {
+        /* Quiet on purpose: this runs unprompted, so a failure should not throw an error
+           banner over a leaderboard that is otherwise fine. Refresh reports failures. */
+        log.error('auto-sync failed', error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteCode, challenge?.id, isConnectedToStrava, user?.id]);
 
   const generateDemoRaceTracks = (source?: Challenge | null) => {
     const ch = source ?? challenge;
@@ -325,7 +366,7 @@ const RaceView: React.FC = () => {
   const hasResults = finishers.length > 0 || challenge?.status === ChallengeStatus.COMPLETED;
 
   const totalParticipants = useMemo(() => {
-    if (isDemoChallengeId(challengeId)) return DEMO_PARTICIPANT_COUNT;
+    if (isDemoChallengeId(inviteCode)) return DEMO_PARTICIPANT_COUNT;
 
     const n = challenge?.participants?.length;
     if (typeof n === 'number' && n > 0) return n;
@@ -336,26 +377,44 @@ const RaceView: React.FC = () => {
       for (const p of track.participants) ids.add(p.user.id);
     }
     return ids.size;
-  }, [challengeId, challenge?.participants, raceTracks]);
+  }, [inviteCode, challenge?.participants, raceTracks]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
 
     try {
-      if (isDemoChallengeId(challengeId)) {
+      if (isDemoChallengeId(inviteCode)) {
         await new Promise((resolve) => setTimeout(resolve, 500));
         generateDemoRaceTracks(challenge);
         return;
       }
 
-      if (!challengeId) return;
+      if (!inviteCode) return;
 
-      const refreshed = await ChallengeService.getChallenge(challengeId);
-      if (refreshed) setChallenge(refreshed);
-      const ch = refreshed ?? challenge;
+      let ch = (await ChallengeService.getChallengeByInviteCode(inviteCode)) ?? challenge;
       if (!ch) return;
 
-      if (isConnectedToStrava && stravaTokens) {
+      if (isConnectedToStrava) {
+        /* Pull activities into Participation.currentDistance first. The webhook only
+           covers activities recorded *after* joining, so without this a member who
+           joined mid-challenge — or connected Strava late — would sit at zero. */
+        setSyncedCount(null);
+        try {
+          const progress = await ChallengeService.syncStravaActivitiesFull(ch.id, (p) =>
+            setSyncedCount(p.totalSynced)
+          );
+          setSyncedCount(progress.totalSynced);
+          /* Re-read so the freshly incremented distances are what we render. */
+          ch = (await ChallengeService.getChallengeByInviteCode(inviteCode)) ?? ch;
+        } catch (error) {
+          log.error('strava sync failed', error);
+          setStravaError(t('race.syncFailed'));
+        }
+      }
+
+      setChallenge(ch);
+
+      if (isConnectedToStrava) {
         await loadStravaData(ch);
       } else {
         setRaceTracks(buildRealRaceTracks(ch, user?.id, undefined));
@@ -380,13 +439,12 @@ const RaceView: React.FC = () => {
       setTimeout(() => setShareCopied(false), 2000);
     } catch (error) {
       log.error('clipboard write failed', error);
-      // Fallback: show the URL in an alert
       const shareUrl = `${getMainAppUrl()}/join/${challenge.inviteCode}`;
-      alert(`Share this link: ${shareUrl}`);
+      alert(t('race.shareLink', { url: shareUrl }));
     }
   };
 
-  const isDemo = isDemoChallengeId(challengeId);
+  const isDemo = isDemoChallengeId(inviteCode);
   const demoFeed = useMemo(() => (isDemo ? getDemoActivityFeed() : null), [isDemo]);
   const feedActivities = demoFeed?.activities ?? stravaData?.activities ?? [];
   const feedUser: User | null = demoFeed?.user ?? stravaData?.user ?? null;
@@ -396,7 +454,7 @@ const RaceView: React.FC = () => {
       <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-300">Loading challenge...</p>
+          <p className="text-gray-600 dark:text-gray-300">{t('common.loadingChallenge')}</p>
         </div>
       </div>
     );
@@ -420,19 +478,19 @@ const RaceView: React.FC = () => {
               {challenge.name}
               {isDemo && (
                 <span className="block text-lg font-normal text-blue-200 mt-2">
-                  🎮 Demo Challenge
+                  {t('race.demoChallengeBadge')}
                 </span>
               )}
             </motion.h1>
             <div className="flex flex-wrap justify-center items-center gap-6 text-lg">
               <div className="flex items-center space-x-2">
                 <Users className="w-5 h-5" />
-                <span>{totalParticipants} participants</span>
+                <span>{t('race.participants', { count: totalParticipants })}</span>
               </div>
               <div className="flex items-center space-x-2">
                 <Clock className="w-5 h-5" />
                 <span>
-                  {timeDisplay.ended ? 'Challenge ended' : `${timeDisplay.countdown} remaining`}
+                  {timeDisplay.ended ? t('race.challengeEnded') : t('race.remaining', { countdown: timeDisplay.countdown })}
                 </span>
               </div>
               <div className="flex items-center space-x-2">
@@ -448,35 +506,43 @@ const RaceView: React.FC = () => {
               <div className="bg-white/20 backdrop-blur rounded-lg px-4 py-2">
                 <div className="flex items-center space-x-2 text-blue-200">
                   <span>🎮</span>
-                  <span>Demo Mode • Using sample data with multiple participants</span>
+                  <span>{t('race.demoMode')}</span>
                 </div>
               </div>
             </div>
           ) : (
-            /* Strava Data Status for Real Challenges */
             isConnectedToStrava && (
               <div className="flex justify-center mt-6">
                 <div className="bg-white/20 backdrop-blur rounded-lg px-4 py-2">
-                  {isLoadingStrava ? (
+                  {isRefreshing ? (
                     <div className="flex items-center space-x-2 text-white">
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Loading your Strava data...</span>
+                      <span>
+                        {syncedCount === null
+                          ? t('race.syncing')
+                          : t('race.syncedActivities', { count: syncedCount })}
+                      </span>
+                    </div>
+                  ) : isLoadingStrava ? (
+                    <div className="flex items-center space-x-2 text-white">
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>{t('race.loadingStrava')}</span>
                     </div>
                   ) : stravaError ? (
                     <div className="flex items-center space-x-2 text-red-200">
                       <AlertCircle className="w-4 h-4" />
-                      <span>Error: {stravaError}</span>
+                      <span>{t('race.errorPrefix', { message: stravaError })}</span>
                     </div>
                   ) : stravaData ? (
                     <div className="flex items-center space-x-2 text-white">
                       <span>✅</span>
-                      <span>Connected to Strava • Last sync: {format(stravaData.lastSync, 'MMM d, h:mm a')}</span>
-                      <span className="text-xs text-white/80 ml-2">• Showing last 2 days</span>
+                      <span>{t('race.connectedToStravaSync', { date: format(stravaData.lastSync, 'MMM d, h:mm a') })}</span>
+                      <span className="text-xs text-white/80 ml-2">{t('race.showingLast2Days')}</span>
                     </div>
                   ) : (
                     <div className="flex items-center space-x-2 text-white">
                       <span>🔗</span>
-                      <span>Connected to Strava</span>
+                      <span>{t('race.connectedToStrava')}</span>
                     </div>
                   )}
                 </div>
@@ -495,7 +561,7 @@ const RaceView: React.FC = () => {
               className="flex items-center space-x-2 bg-white/20 hover:bg-white/30 backdrop-blur px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
+              <span>{t('race.refresh')}</span>
             </motion.button>
             <motion.button
               whileHover={{ scale: 1.05 }}
@@ -511,12 +577,12 @@ const RaceView: React.FC = () => {
               {shareCopied ? (
                 <>
                   <span className="w-4 h-4">✓</span>
-                  <span>Copied!</span>
+                  <span>{t('race.copied')}</span>
                 </>
               ) : (
                 <>
                   <Share2 className="w-4 h-4" />
-                  <span>Share</span>
+                  <span>{t('race.share')}</span>
                 </>
               )}
             </motion.button>
@@ -529,7 +595,7 @@ const RaceView: React.FC = () => {
                 className="flex items-center space-x-2 bg-green-500 hover:bg-green-600 px-4 py-2 rounded-lg transition-colors"
               >
                 <span>🏆</span>
-                <span>Create Challenge</span>
+                <span>{t('race.createChallenge')}</span>
               </motion.button>
             )}
           </div>
@@ -553,7 +619,7 @@ const RaceView: React.FC = () => {
                 >
                   <RaceTrack
                     track={track}
-                    timeRemaining={timeDisplay.ended ? 'Ended' : `${timeDisplay.countdown} left`}
+                    timeRemaining={timeDisplay.ended ? t('race.ended') : t('race.timeLeft', { countdown: timeDisplay.countdown })}
                   />
                 </motion.div>
               ))}
@@ -570,13 +636,13 @@ const RaceView: React.FC = () => {
               >
                 <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2 flex items-center">
                   <Trophy className="w-5 h-5 text-yellow-500 mr-2" />
-                  Results
+                  {t('race.results')}
                 </h3>
                 {challenge?.status === ChallengeStatus.COMPLETED && (
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">Challenge closed. Results are final.</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">{t('race.challengeClosed')}</p>
                 )}
                 {finishers.length === 0 ? (
-                  <p className="text-sm text-gray-500 dark:text-gray-400 italic">No one finished yet.</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 italic">{t('race.noOneFinished')}</p>
                 ) : (
                   <div className="space-y-2">
                     {finishers.slice(0, 10).map((p) => (
@@ -585,13 +651,13 @@ const RaceView: React.FC = () => {
                         <img
                           src={
                             p.user.image ||
-                            `https://ui-avatars.com/api/?name=${encodeURIComponent(p.user.name || 'User')}&size=64&background=2563EB&color=fff`
+                            `https://ui-avatars.com/api/?name=${encodeURIComponent(p.user.name || t('common.user'))}&size=64&background=2563EB&color=fff`
                           }
                           alt={p.user.name}
                           className="w-8 h-8 rounded-full object-cover"
                         />
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium text-gray-900 dark:text-white truncate">{p.user.name || 'User'}</div>
+                          <div className="text-sm font-medium text-gray-900 dark:text-white truncate">{p.user.name || t('common.user')}</div>
                           <div className="text-xs text-gray-400 dark:text-gray-500">
                             {typeof p.finalDistance === 'number'
                               ? `${p.finalDistance.toFixed(1)}km`
@@ -607,7 +673,7 @@ const RaceView: React.FC = () => {
               </motion.div>
             )}
             <Leaderboard raceTracks={raceTracks} />
-            {!isDemo && challengeId && <TauntsPanel inviteCode={challengeId} />}
+            {!isDemo && inviteCode && <TauntsPanel inviteCode={inviteCode} />}
             <ActivityFeed activities={feedActivities} user={feedUser} />
 
             {/* Show message when no Strava data */}
@@ -616,8 +682,8 @@ const RaceView: React.FC = () => {
               !isLoadingStrava &&
               !isDemo && (
               <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 text-center">
-                <p className="text-gray-500 dark:text-gray-400 mb-2">No Strava activities found</p>
-                <p className="text-sm text-gray-400 dark:text-gray-500">Your recent activities will appear here</p>
+                <p className="text-gray-500 dark:text-gray-400 mb-2">{t('race.noStravaActivities')}</p>
+                <p className="text-sm text-gray-400 dark:text-gray-500">{t('race.recentActivitiesWillAppear')}</p>
               </div>
             )}
           </div>

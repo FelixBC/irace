@@ -233,6 +233,26 @@ A Strava API reviewer walking through the app would check these items. Current s
 
 ## Section 3 — Known Risks in iRace Today and Resolutions
 
+> **Register status — verified against the code on 2026-08-07.**
+>
+> **Confirmed resolved** (re-checked in the tree, not assumed):
+> - **RISK-2** — brand color is now `#2563EB` electric blue (`tailwind.config.js`). Strava orange is a reserved token restricted to the official Connect button, the Powered-by lockup, and View-on-Strava links.
+> - **RISK-3** — the official Connect asset (`/strava/btn_strava_connect_with_{orange,white}.svg`) is used in `LandingPage`, `SettingsPage`, `Header`, and `JoinChallenge`. No custom-styled Connect buttons remain.
+> - **RISK-4** — `api_logo_pwrdBy_strava_horiz_{orange,white}.svg` renders in `Footer.tsx`, light and dark variants.
+> - **RISK-5** — the global footer carries the full disclaimer (`footer.disclaimer` in the locale files), so every page shows it.
+> - **RISK-6** — no `<h1>` anywhere contains "Strava"; enforced mechanically by `npm run compliance` check [5], so it cannot silently regress.
+> - **RISK-7 / RISK-8** — the orange-to-red hero gradients are gone from `RaceView` and `JoinChallenge`. The `from-orange-400 to-red-500` occurrences that remain are **sport identity colors for running**, which `tailwind.config.js` explicitly scopes as non-brand.
+>
+> - **RISK-1** — `ActivityFeed` now takes `{ activities, user }` for a single athlete, not `users: User[]`. The architectural hazard the entry describes (a component shaped to render several athletes' per-activity detail) no longer exists. The component keeps its name; only the prop shape mattered.
+> - **RISK-9** — a retention job now deletes cached `Activity` rows past 7 days (`server/stravaLedger.ts`, cron in `vercel.json`, `/api/strava/cleanup`). The profile dashboard was rebuilt around it: long-range figures come from challenge participation, which is not Strava Data, and the heatmap is fixed to the retained window instead of a year.
+> - **RISK-10** — the webhook handles `aspect_type: 'delete'` and now also *reverses* the progress that activity contributed. **Conditional on the webhook subscription actually being registered** — run `npm run strava:webhook-register` and confirm, because none of this fires otherwise.
+>
+> **Not re-verified — treat as still open until checked:** RISK-11 (AI/ML annotation — `npm run compliance` check [6] finds no AI endpoint co-location, but the underlying commitment is a policy question, not a code pattern).
+>
+> **Newly open — see [STRAVA_SUBMISSION.md](./STRAVA_SUBMISSION.md) §8:** whether the ≤9,999 Community Application provision permits showing participants each other's aggregated progress at all. The Nov 2024 update states third-party apps may display a user's data only to that user; the policy text appears to carve out small apps; Strava's press and support pages do not mention the carve-out. This is unresolved and it gates the product concept.
+>
+> The resolution text under each entry below describes what *was to be done*; it has not been rewritten. Trust this status block and the code over the prose beneath it.
+
 ### RISK-1 (CRITICAL): ActivityFeed Component Architecture — R1
 
 **File:** `src/components/Race/ActivityFeed.tsx`
@@ -275,8 +295,9 @@ visually reads as "Strava-branded."
 
 ### RISK-3 (HIGH): Missing Official Strava Button Assets — R4
 
-**Files affected:** `src/components/Strava/StravaConnect.tsx`, `src/components/Home/LandingPage.tsx`,
+**Files affected:** `src/components/Home/LandingPage.tsx`,
 `src/components/Challenge/JoinChallenge.tsx`, `src/components/Layout/Header.tsx`
+(the former `src/components/Strava/StravaConnect.tsx` was deleted when Strava access moved server-side)
 
 **Problem:** Every "Connect Strava" button is a custom-styled HTML button. The Brand Guidelines
 require using the official Strava asset.
